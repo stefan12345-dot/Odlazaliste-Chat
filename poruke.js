@@ -260,6 +260,20 @@
       const data = await res.json();
       chats = data.razgovori || [];
       renderChats(searchEl?.value || "");
+      const requestedPeerId = new URLSearchParams(window.location.search).get("sa");
+      if (requestedPeerId && /^\d+$/.test(requestedPeerId)) {
+        try {
+          const lookup = await fetch(`/api/kontakti/trazi?q=${encodeURIComponent(requestedPeerId)}`, {
+            credentials: "same-origin",
+          });
+          const peerData = await lookup.json();
+          if (lookup.ok && peerData.ok && peerData.peer) {
+            await selectPeer(peerData.peer);
+            window.history.replaceState({}, "", "/moje_poruke/");
+            return;
+          }
+        } catch {}
+      }
       if (!activePeer && chats.length > 0) {
         const first = chats[0];
         await selectPeer({
@@ -268,7 +282,7 @@
           avatar: first.avatar,
         });
       } else if (!activePeer) {
-        syncComposerState(); // <--- drži zaključano ako nema razgovora
+        syncComposerState();
       }
     } catch {
       syncComposerState();
