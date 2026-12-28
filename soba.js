@@ -147,7 +147,7 @@
     const statusLabel = user.aktivan_u_sobi ? "aktivan" : "neaktivan";
     kmMeta.textContent = user.je_gost
       ? `Gost • ${statusLabel}`
-      : `ID #${user.id} • uloga: ${user.uloga} • ${statusLabel}`;
+      : `ID #${user.korisnicki_id || user.id} • uloga: ${user.uloga} • ${statusLabel}`;
 
     kmDmLink.hidden = Boolean(user.je_gost || !me);
     if (!user.je_gost && user.id) {
@@ -218,6 +218,7 @@
       openUserModal({
         id: m.posiljalac_id,
         nadimak: m.nadimak,
+        korisnicki_id: m.korisnicki_id || m.posiljalac_id,
         ime: m.nadimak,
         avatar: m.avatar,
         uloga: m.uloga,
