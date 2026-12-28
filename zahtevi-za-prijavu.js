@@ -39,7 +39,7 @@
       if (!res.ok || !data.ok) {
         throw new Error(data.error || `Greška pri obradi prijave (HTTP ${res.status}).`);
       }
-      await loadReports();
+      await loadReports(true);
       showMessage("Prijava je uspešno obrađena.");
     } catch (error) {
       showMessage(error.message || "Ne mogu da obradim prijavu. Pokušaj ponovo.", true);
@@ -49,8 +49,8 @@
     }
   }
 
-  async function loadReports() {
-    if (!listaEl || busy) return;
+  async function loadReports(force = false) {
+    if (!listaEl || (busy && !force)) return;
     if (osveziBtn) osveziBtn.disabled = true;
 
     try {
