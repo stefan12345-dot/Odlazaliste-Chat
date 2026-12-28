@@ -136,6 +136,7 @@
   function renderMessage(m) {
     const item = document.createElement("article");
     item.className = "soba-poruka";
+    item.dataset.messageId = String(m.id);
 
     const head = document.createElement("div");
     head.className = "soba-poruka-head";
@@ -194,6 +195,36 @@
       head.appendChild(repBtn);
     }
 
+    const canSeeDelete = me && (
+      Number(m.posiljalac_id) === Number(me.id) ||
+      ["admin", "moderator"].includes(me.uloga)
+    );
+    if (canSeeDelete) {
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "soba-poruka-obrisi";
+      deleteBtn.textContent = "Obriši";
+      deleteBtn.title = "Obriši poruku";
+      deleteBtn.style.marginLeft = "8px";
+      deleteBtn.style.fontSize = "11px";
+      deleteBtn.addEventListener("click", async () => {
+        if (!confirm("Da li sigurno želiš da obrišeš ovu poruku?")) return;
+        deleteBtn.disabled = true;
+        const response = await fetch(
+          `/api/sobe/${encodeURIComponent(slug)}/poruke/${encodeURIComponent(m.id)}/obrisi`,
+          { method: "POST", credentials: "same-origin" }
+        );
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) {
+          alert(result.error || "Poruka nije obrisana.");
+          deleteBtn.disabled = false;
+          return;
+        }
+        item.remove();
+      });
+      head.appendChild(deleteBtn);
+    }
+
     item.appendChild(head);
 
     const mediaUrl = String(m.media_url || "");
@@ -238,25 +269,8 @@
     porukeEl.appendChild(item);
   }
 
-  function applyRoomData(data) {
-    ensureKickButton();
-    me = data.me || null;
-    guest = data.guest || null;
-
-    if (napomenaEl) napomenaEl.hidden = Boolean(me);
-    if (nazivEl && data.soba) nazivEl.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${data.soba.naziv}`;
-    if (opisEl && data.soba) {
-      opisEl.textContent = me
-        ? `${data.soba.opis || "Javni čet"} • ${me.nadimak}`
-        : `${data.soba.opis || "Javni čet"} • ${guest?.nadimak || "Gost"}`;
-    }
-
-    porukeEl.innerHTML = "";
-    lastMessageId = 0;
-    for (const m of data.poruke || []) renderMessage(m);
-    porukeEl.scrollTop = porukeEl.scrollHeight;
-
-    const clanovi = data.clanovi || [];
+  function renderMembers(clanoviData) {
+    const clanovi = clanoviData || [];
     const aktivniCount = clanovi.filter((c) => c.aktivan_u_sobi).length;
     if (brojClanovaEl) brojClanovaEl.textContent = String(aktivniCount);
 
@@ -278,6 +292,31 @@
       btn.addEventListener("click", () => openUserModal(c));
       clanoviEl.appendChild(btn);
     }
+  }
+
+  function applyRoomData(data) {
+    ensureKickButton();
+    me = data.me || null;
+    guest = data.guest || null;
+
+    if (napomenaEl) napomenaEl.hidden = Boolean(me);
+    if (nazivEl && data.soba) nazivEl.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${data.soba.naziv}`;
+    if (opisEl && data.soba) {
+      opisEl.textContent = me
+        ? `${data.soba.opis || "Javni čet"} • ${me.nadimak}`
+        : `${data.soba.opis || "Javni čet"} • ${guest?.nadimak || "Gost"}`;
+    }
+
+    if (!data.delta) {
+      porukeEl.innerHTML = "";
+      lastMessageId = 0;
+    }
+    for (const m of data.poruke || []) {
+      if (!porukeEl.querySelector(`[data-message-id="${Number(m.id)}"]`)) renderMessage(m);
+    }
+    if (!data.delta) porukeEl.scrollTop = porukeEl.scrollHeight;
+
+    renderMembers(data.clanovi || []);
 
     const aside = document.querySelector("aside.soba-clanovi");
     if (aside) {
@@ -345,14 +384,25 @@
   }
 
   async function pollNewMessages() {
-    if (pollBusy || !lastMessageId || document.hidden) return;
+    if (pollBusy || document.hidden) return;
     pollBusy = true;
     try {
       const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke?after=${lastMessageId}&touch=1`, { credentials: "same-origin", cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      for (const m of data.poruke || []) if (Number(m.id) > lastMessageId) renderMessage(m);
-      if (data.poruke?.length) porukeEl.scrollTop = porukeEl.scrollHeight;
+      if (!data?.ok) return;
+      const beforeBottom = porukeEl.scrollHeight - porukeEl.scrollTop - porukeEl.clientHeight < 80;
+      for (const m of data.poruke || []) {
+        if (!porukeEl.querySelector(`[data-message-id="${Number(m.id)}"]`)) renderMessage(m);
+      }
+      if (Array.isArray(data.activeIds)) {
+        const active = new Set(data.activeIds.map(Number));
+        porukeEl.querySelectorAll("[data-message-id]").forEach((node) => {
+          if (!active.has(Number(node.dataset.messageId))) node.remove();
+        });
+      }
+      if (Array.isArray(data.clanovi)) renderMembers(data.clanovi);
+      if (data.poruke?.length && beforeBottom) porukeEl.scrollTop = porukeEl.scrollHeight;
     } catch (err) { console.warn("Room update failed:", err); }
     finally { pollBusy = false; }
   }
