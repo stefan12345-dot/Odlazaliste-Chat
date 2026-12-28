@@ -488,10 +488,10 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
   const [msgs, clanoviRows, gostiRows] = await Promise.all([
     turso.execute({
       sql: `
-        SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
+        SELECT p.id, p.posiljalac_id, p.guest_id, p.guest_nadimak, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
                k.nadimak, k.korisnicki_id, k.avatar_url, k.uloga
-        FROM soba_poruke p
-        JOIN korisnici k ON k.id = p.posiljalac_id
+        FROM soba_poruke_v2 p
+        LEFT JOIN korisnici k ON k.id = p.posiljalac_id
         WHERE p.soba_slug = ?
         ORDER BY p.id DESC
         LIMIT 120
@@ -565,10 +565,12 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
     poruke: msgs.rows.reverse().map((m) => ({
       id: Number(m.id),
       posiljalac_id: Number(m.posiljalac_id),
-      nadimak: m.nadimak,
-      korisnicki_id: m.korisnicki_id || String(m.posiljalac_id),
+      nadimak: m.nadimak || m.guest_nadimak || "Gost",
+      korisnicki_id: m.korisnicki_id || (m.posiljalac_id ? String(m.posiljalac_id) : null),
       avatar: m.avatar_url || DEFAULT_AVATAR,
-      uloga: m.uloga,
+      uloga: m.uloga || "gost",
+      je_gost: !m.posiljalac_id,
+      guest_id: m.guest_id || null,
       vrsta: m.vrsta,
       sadrzaj_tekst: m.sadrzaj_tekst,
       media_url: m.media_url,
@@ -701,6 +703,27 @@ async function initDb() {
     )
   `);
 
+  // Nova verzija podržava poruke gostiju bez registrovanog korisničkog ID-a.
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_poruke_v2 (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
+      posiljalac_id INTEGER REFERENCES korisnici(id) ON DELETE SET NULL,
+      guest_id TEXT,
+      guest_nadimak TEXT,
+      vrsta TEXT NOT NULL DEFAULT 'tekst' CHECK (vrsta IN ('tekst', 'audio', 'video', 'nalepnica')),
+      sadrzaj_tekst TEXT,
+      media_url TEXT,
+      poslato_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+  await turso.execute(`
+    INSERT OR IGNORE INTO soba_poruke_v2
+      (id, soba_slug, posiljalac_id, vrsta, sadrzaj_tekst, media_url, poslato_at)
+    SELECT id, soba_slug, posiljalac_id, vrsta, sadrzaj_tekst, media_url, poslato_at
+    FROM soba_poruke
+  `);
+
   await turso.execute(`
     CREATE TABLE IF NOT EXISTS soba_poruke_procitano (
       soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
@@ -748,7 +771,7 @@ async function initDb() {
     )
   `);
 
-  await turso.execute("CREATE INDEX IF NOT EXISTS idx_soba_poruke_slug_id ON soba_poruke (soba_slug, id)");
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_soba_poruke_v2_slug_id ON soba_poruke_v2 (soba_slug, id)");
   await turso.execute("CREATE INDEX IF NOT EXISTS idx_soba_prisustvo_slug_seen ON soba_prisustvo (soba_slug, vidjen_at)");
   await turso.execute("CREATE INDEX IF NOT EXISTS idx_soba_gosti_slug_seen ON soba_gosti_prisustvo (soba_slug, vidjen_at)");
   await turso.execute("CREATE INDEX IF NOT EXISTS idx_priv_poruke_razgovor_id ON privatne_poruke (razgovor_id, id)");
@@ -1013,7 +1036,7 @@ app.get("/api/obavestenja", async (req, res) => {
     // kako stare poruke ne bi izgledale kao nove notifikacije.
     await turso.execute({
       sql: `INSERT OR IGNORE INTO soba_poruke_procitano (soba_slug, korisnik_id, last_message_id)
-            SELECT s.slug, ?, COALESCE((SELECT MAX(p.id) FROM soba_poruke p WHERE p.soba_slug = s.slug), 0)
+            SELECT s.slug, ?, COALESCE((SELECT MAX(p.id) FROM soba_poruke_v2 p WHERE p.soba_slug = s.slug), 0)
             FROM sobe s
             WHERE s.aktivan = 1
               AND (
@@ -1033,7 +1056,7 @@ app.get("/api/obavestenja", async (req, res) => {
       }),
       turso.execute({
         sql: `SELECT COUNT(*) AS total
-              FROM soba_poruke p
+              FROM soba_poruke_v2 p
               JOIN sobe s ON s.slug = p.soba_slug AND s.aktivan = 1
               LEFT JOIN soba_poruke_procitano sp
                 ON sp.soba_slug = p.soba_slug AND sp.korisnik_id = ?
@@ -1546,9 +1569,9 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
           args: [slug],
         }),
         turso.execute({
-          sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
+          sql: `SELECT p.id, p.posiljalac_id, p.guest_id, p.guest_nadimak, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
                        k.nadimak, k.korisnicki_id, k.avatar_url, k.uloga
-                FROM soba_poruke p JOIN korisnici k ON k.id = p.posiljalac_id
+                FROM soba_poruke_v2 p LEFT JOIN korisnici k ON k.id = p.posiljalac_id
                 WHERE p.soba_slug = ? AND p.id > ? ORDER BY p.id ASC LIMIT 100`,
           args: [slug, afterId],
         }),
@@ -1576,8 +1599,8 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
         soba: room.rows[0],
         poruke: rows.rows.map((m) => ({
           id: Number(m.id), posiljalac_id: Number(m.posiljalac_id),
-          nadimak: m.nadimak, korisnicki_id: m.korisnicki_id || String(m.posiljalac_id), avatar: m.avatar_url || DEFAULT_AVATAR,
-          uloga: m.uloga, vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst,
+          nadimak: m.nadimak || m.guest_nadimak || "Gost", korisnicki_id: m.korisnicki_id || (m.posiljalac_id ? String(m.posiljalac_id) : null), avatar: m.avatar_url || DEFAULT_AVATAR,
+          uloga: m.uloga || "gost", je_gost: !m.posiljalac_id, guest_id: m.guest_id || null, vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst,
           media_url: m.media_url, poslato_at: m.poslato_at,
         })),
         clanovi,
@@ -1617,49 +1640,61 @@ app.post("/api/sobe/:slug/napusti", async (req, res) => {
 app.post("/api/sobe/:slug/poruke", async (req, res) => {
   try {
     const me = await getSessionUser(req);
-    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen za slanje poruka." });
-
     const slug = sanitizeSlug(req.params.slug);
-    if (await isPrivateRoom(slug)) {
-      if (!(await isPrivateRoomMember(slug, me.id))) return res.status(403).json({ ok: false, error: "Nemaš pristup ovoj privatnoj grupi." });
+    const privateRoom = await isPrivateRoom(slug);
+    if (privateRoom && (!me || !(await isPrivateRoomMember(slug, me.id)))) {
+      return res.status(403).json({ ok: false, error: "Nemaš pristup ovoj privatnoj grupi." });
     }
-    const kicked = await turso.execute({
-      sql: "SELECT 1 FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
-      args: [slug, me.id],
-    });
-    if (kicked.rows.length) {
-      return res.status(403).json({ ok: false, code: "IZBACEN_IZ_SOBE", error: "Izbačen si iz ove sobe." });
+
+    let guest = null;
+    if (me) {
+      const kicked = await turso.execute({
+        sql: "SELECT 1 FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+        args: [slug, me.id],
+      });
+      if (kicked.rows.length) return res.status(403).json({ ok: false, code: "IZBACEN_IZ_SOBE", error: "Izbačen si iz ove sobe." });
+    } else {
+      guest = verifySession(parseCookies(req)[GUEST_COOKIE_NAME]);
+      if (!guest?.gid) return res.status(401).json({ ok: false, error: "Unesi nadimak na početnoj strani da bi pisao kao gost." });
+      const kicked = await turso.execute({
+        sql: "SELECT 1 FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ? LIMIT 1",
+        args: [slug, String(guest.gid)],
+      });
+      if (kicked.rows.length) return res.status(403).json({ ok: false, code: "IZBACEN_IZ_SOBE", error: "Izbačen si iz ove sobe." });
     }
-    const vrsta = ["tekst", "audio", "video", "nalepnica"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
+
+    const room = await turso.execute({ sql: "SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1", args: [slug] });
+    if (!room.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+
+    const vrsta = ["tekst", "audio", "video"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
     const tekst = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim().slice(0, 4000) : null;
     const mediaUrl = req.body.media_url ? String(req.body.media_url).trim() : null;
     if (!tekst && !mediaUrl) return res.status(400).json({ ok: false, error: "Poruka je prazna." });
-    if (vrsta !== "tekst" && !mediaUrl) return res.status(400).json({ ok: false, error: "Nedostaje fajl ili nalepnica." });
-    if (mediaUrl && !mediaUrl.startsWith("/uploads/poruke/") && !(vrsta === "nalepnica" && /^https:\/\//i.test(mediaUrl))) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
+    if (vrsta !== "tekst" && !mediaUrl) return res.status(400).json({ ok: false, error: "Nedostaje prilog." });
+    if (mediaUrl && !mediaUrl.startsWith("/uploads/poruke/")) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
 
-    // Prisustvo i slanje poruke rade paralelno da ne čekamo dva DB zahteva jedan za drugim.
-    const [presence, inserted] = await Promise.all([
-      turso.execute({
-        sql: `INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at)
-              VALUES (?, ?, datetime('now'))
-              ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')`,
+    if (me) {
+      await turso.execute({
+        sql: "INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')",
         args: [slug, me.id],
-      }),
-      turso.execute({
-        sql: `INSERT INTO soba_poruke (soba_slug, posiljalac_id, vrsta, sadrzaj_tekst, media_url)
-              SELECT ?, ?, ?, ?, ?
-              WHERE EXISTS (SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1)
-              RETURNING id, poslato_at`,
-        args: [slug, me.id, vrsta, tekst, mediaUrl, slug],
-      }),
-    ]);
-    if (!inserted.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+      });
+    } else {
+      await turso.execute({
+        sql: "INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at) VALUES (?, ?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')",
+        args: [slug, String(guest.gid), String(guest.gnick || "Gost")],
+      });
+    }
 
+    const inserted = await turso.execute({
+      sql: `INSERT INTO soba_poruke_v2 (soba_slug, posiljalac_id, guest_id, guest_nadimak, vrsta, sadrzaj_tekst, media_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, poslato_at`,
+      args: [slug, me?.id || null, guest?.gid ? String(guest.gid) : null, guest?.gnick || null, vrsta, tekst, mediaUrl],
+    });
     const m = inserted.rows[0];
     return res.status(201).json({ ok: true, id: Number(m.id), poruka: {
-      id: Number(m.id), posiljalac_id: me.id, nadimak: me.nadimak,
-      avatar: me.avatar || DEFAULT_AVATAR, uloga: me.uloga, vrsta,
-      sadrzaj_tekst: tekst, media_url: mediaUrl, poslato_at: m.poslato_at,
+      id: Number(m.id), posiljalac_id: me?.id || null, guest_id: guest?.gid ? String(guest.gid) : null,
+      nadimak: me?.nadimak || guest?.gnick || "Gost", avatar: me?.avatar || DEFAULT_AVATAR,
+      uloga: me?.uloga || "gost", je_gost: !me, vrsta, sadrzaj_tekst: tekst, media_url: mediaUrl, poslato_at: m.poslato_at,
     } });
   } catch (err) {
     console.error("Room message error:", err);
@@ -1680,7 +1715,7 @@ app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
 
     // Provera vlasništva i brisanje u jednom SQL zahtevu.
     const deleted = await turso.execute({
-      sql: `DELETE FROM soba_poruke
+      sql: `DELETE FROM soba_poruke_v2
             WHERE id = ? AND soba_slug = ?
               AND (
                 posiljalac_id = ?
@@ -1695,7 +1730,7 @@ app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
     });
     if (!deleted.rows.length) {
       const exists = await turso.execute({
-        sql: "SELECT 1 FROM soba_poruke WHERE id = ? AND soba_slug = ? LIMIT 1",
+        sql: "SELECT 1 FROM soba_poruke_v2 WHERE id = ? AND soba_slug = ? LIMIT 1",
         args: [messageId, slug],
       });
       if (!exists.rows.length) return res.status(404).json({ ok: false, error: "Poruka više ne postoji." });
@@ -2040,7 +2075,8 @@ app.post("/api/admin/korisnici/:id/moderator", async (req, res) => {
 app.post("/api/upload-media", async (req, res) => {
   try {
     const me = await getSessionUser(req);
-    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const guest = me ? null : verifySession(parseCookies(req)[GUEST_COOKIE_NAME]);
+    if (!me && !guest?.gid) return res.status(401).json({ ok: false, error: "Prijavi se ili unesi nadimak za ulazak kao gost." });
 
     const contentType = String(req.headers["content-type"] || "");
     const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
@@ -2087,7 +2123,8 @@ app.post("/api/upload-media", async (req, res) => {
         const safeExt = allowedTypes[mime];
 
         await fs.mkdir(UPLOAD_DIR, { recursive: true });
-        const filename = `${me.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${safeExt}`;
+        const ownerTag = me ? `u${me.id}` : `g${String(guest.gid).slice(0, 12)}`;
+        const filename = `${ownerTag}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${safeExt}`;
         await fs.writeFile(path.join(UPLOAD_DIR, filename), fileBuf);
         savedFile = `/uploads/poruke/${filename}`;
         break;
