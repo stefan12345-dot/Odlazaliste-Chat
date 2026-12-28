@@ -529,7 +529,7 @@
   });
 
   const pollTimer = setInterval(pollNewMessages, 2500);
-  const heartbeatTimer = setInterval(loadRoom, 20000);
+  const heartbeatTimer = setInterval(pollNewMessages, 20000);
 
   function leaveRoom() {
     const url = `/api/sobe/${encodeURIComponent(slug)}/napusti`;
