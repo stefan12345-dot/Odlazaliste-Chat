@@ -102,21 +102,20 @@
             </div>
 
             <form class="viber-composer" id="message-form">
-                <button type="button" class="viber-tool-btn" id="sticker-btn" title="Nalepnice" aria-label="Nalepnice">
-                    <i class="fa-regular fa-face-smile"></i>
-                </button>
-                <button type="button" class="viber-tool-btn" id="record-btn" title="Snimi glas" aria-label="Snimi glas">
-                    <i class="fa-solid fa-microphone"></i>
-                </button>
-                <label class="viber-tool-btn" title="Pošalji video" aria-label="Pošalji video">
-                    <i class="fa-solid fa-video"></i>
+                <div class="viber-composer-tools">
+                    <button type="button" class="viber-tool-btn" id="sticker-btn" title="Nalepnice" aria-label="Nalepnice"><i class="fa-regular fa-face-smile"></i></button>
+                    <button type="button" class="viber-tool-btn" id="record-btn" title="Snimi glas" aria-label="Snimi glas"><i class="fa-solid fa-microphone"></i></button>
+                    <button type="button" class="viber-tool-btn" id="image-btn" title="Dodaj sliku" aria-label="Dodaj sliku"><i class="fa-solid fa-camera"></i></button>
+                    <input type="file" id="image-input" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+                    <button type="button" class="viber-tool-btn" id="video-btn" title="Dodaj video" aria-label="Dodaj video"><i class="fa-solid fa-video"></i></button>
                     <input type="file" id="video-input" accept="video/mp4,video/webm,video/quicktime" hidden>
-                </label>
-                <input type="text" id="msg-input" placeholder="Napiši poruku..." autocomplete="off">
-                <button type="submit" class="viber-send-btn" title="Pošalji" aria-label="Pošalji">
-                    <i class="fa-solid fa-paper-plane"></i>
-                    <span>Pošalji</span>
-                </button>
+                </div>
+                <div id="msg-input" class="viber-message-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Napiši poruku..."></div>
+                <div class="viber-attachment-preview" id="attachment-preview" hidden>
+                    <span id="attachment-label"></span>
+                    <button type="button" id="remove-attachment" class="viber-btn-secondary">Ukloni</button>
+                </div>
+                <button type="submit" class="viber-send-btn" title="Pošalji" aria-label="Pošalji"><i class="fa-solid fa-paper-plane"></i><span>Pošalji</span></button>
             </form>
         </section>
 
