@@ -526,9 +526,15 @@ async function initDb() {
   `);
 
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN avatar_url TEXT"); } catch {}
-  try { await turso.execute("ALTER TABLE korisnici ADD COLUMN poslednja_aktivnost_at TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN suspendovan_do TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN opomene INTEGER NOT NULL DEFAULT 0"); } catch {}
+
+  // Pouzdana migracija kolone za aktivnost: ne gutamo grešku ALTER-a ako kolona nedostaje.
+  const korisniciKolone = await turso.execute("PRAGMA table_info(korisnici)");
+  const imaKolonuAktivnost = korisniciKolone.rows.some((kolona) => kolona.name === "poslednja_aktivnost_at");
+  if (!imaKolonuAktivnost) {
+    await turso.execute("ALTER TABLE korisnici ADD COLUMN poslednja_aktivnost_at TEXT");
+  }
 
   await turso.execute(`
     CREATE TABLE IF NOT EXISTS razgovori (
