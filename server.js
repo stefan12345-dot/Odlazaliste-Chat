@@ -883,6 +883,56 @@ app.get("/javne_sobe/:slug/", renderRoomPage);
 
 app.use(express.static(__dirname));
 
+app.post("/api/gost/ulazak", async (req, res) => {
+  try {
+    const nadimak = String(req.body?.nadimak || "").trim().replace(/\\s+/g, " ");
+    if (nadimak.length < 2 || nadimak.length > 24) {
+      return res.status(400).json({ ok: false, error: "Nadimak mora imati od 2 do 24 karaktera." });
+    }
+    if (/[<>\\u0000-\\u001f]/.test(nadimak)) {
+      return res.status(400).json({ ok: false, error: "Nadimak sadrži nedozvoljene znakove." });
+    }
+
+    const [me, rooms] = await Promise.all([
+      getSessionUser(req),
+      turso.execute({
+        sql: `SELECT s.slug
+              FROM sobe s
+              WHERE s.aktivan = 1
+                AND NOT EXISTS (
+                  SELECT 1 FROM privatne_sobe p
+                  WHERE p.slug = s.slug AND p.aktivna = 1
+                )`,
+        args: [],
+      }),
+    ]);
+
+    if (me) {
+      return res.status(400).json({ ok: false, error: "Već si prijavljen. U sobe ulaziš sa svojim nalogom." });
+    }
+    if (!rooms.rows.length) {
+      return res.status(503).json({ ok: false, error: "Trenutno nema dostupnih javnih soba." });
+    }
+
+    const room = rooms.rows[crypto.randomInt(rooms.rows.length)];
+    const guestId = crypto.randomBytes(6).toString("hex");
+    const token = signSession({
+      gid: guestId,
+      gnick: nadimak,
+      exp: Date.now() + GUEST_MAX_AGE_SEC * 1000,
+    });
+    const secure = isHttpsRequest(req) ? "; Secure" : "";
+    res.setHeader(
+      "Set-Cookie",
+      `${GUEST_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${GUEST_MAX_AGE_SEC}${secure}`
+    );
+    return res.json({ ok: true, url: `/javne_sobe/${encodeURIComponent(room.slug)}/`, nadimak });
+  } catch (err) {
+    console.error("Guest entry error:", err);
+    return res.status(500).json({ ok: false, error: "Nije moguće ući u sobu. Pokušaj ponovo." });
+  }
+});
+
 app.post("/api/register", async (req, res) => {
   try {
     const ime = String(req.body.ime || "").trim();
