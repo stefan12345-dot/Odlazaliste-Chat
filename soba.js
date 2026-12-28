@@ -89,12 +89,12 @@
     kmStatus.style.color = "";
 
     const isAdmin = me && me.uloga === "admin";
-    const isModOrAdmin = me && ["admin", "moderator"].includes(me.uloga);
+    const canKickInThisRoom = Boolean(me?.can_moderate);
     const canPromote = isAdmin && !user.je_gost && user.uloga === "korisnik" && user.id !== me.id;
     kmModBtn.hidden = !canPromote;
 
     if (kickBtn) {
-      kickBtn.hidden = !(isModOrAdmin && !user.je_gost && user.id !== me.id && user.uloga !== "admin");
+      kickBtn.hidden = !(canKickInThisRoom && !user.je_gost && user.id !== me.id && user.uloga !== "admin");
     }
 
     modalEl.hidden = false;
