@@ -853,6 +853,7 @@ for (const [route, relFile] of PAGE_ROUTES) {
     try {
       const fullPath = path.join(__dirname, relFile);
       const [rawHtml, user] = await Promise.all([fs.readFile(fullPath, "utf8"), getSessionUser(req)]);
+      if (route === "/podesavanja/" && !user) return res.redirect("/prijavi_se/");
       res.setHeader("Cache-Control", "no-store");
       res.type("html").send(injectNavUser(rawHtml, user));
     } catch (err) {
@@ -1276,6 +1277,120 @@ app.post("/api/privatne-sobe/pridruzi-se", async (req, res) => {
   } catch (err) {
     console.error("Private room join error:", err);
     return res.status(500).json({ ok: false, error: "Greška pri pridruživanju grupi." });
+  }
+});
+
+
+app.get("/api/podesavanja", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da otvoriš podešavanja." });
+    const row = await turso.execute({
+      sql: "SELECT ime, nadimak, korisnicki_id, avatar_url, datum_rodjenja FROM korisnici WHERE id = ? LIMIT 1",
+      args: [me.id],
+    });
+    if (!row.rows.length) return res.status(404).json({ ok: false, error: "Nalog nije pronađen." });
+    const u = row.rows[0];
+    return res.json({ ok: true, user: { id: me.id, ime: u.ime, nadimak: u.nadimak, korisnicki_id: u.korisnicki_id || String(me.id), avatar: u.avatar_url || DEFAULT_AVATAR, datum_rodjenja: u.datum_rodjenja } });
+  } catch (err) {
+    console.error("Settings load error:", err);
+    return res.status(500).json({ ok: false, error: "Ne mogu da učitam podešavanja." });
+  }
+});
+
+app.put("/api/podesavanja", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da menjaš podešavanja." });
+    const ime = String(req.body.ime || "").trim().replace(/\\s+/g, " ");
+    const nadimak = String(req.body.nadimak || "").trim();
+    const korisnickiId = String(req.body.korisnicki_id || "").trim();
+    const trenutnaSifra = String(req.body.trenutna_sifra || "");
+    const novaSifra = String(req.body.nova_sifra || "");
+    if (!ime || ime.length > 60) return res.status(400).json({ ok: false, error: "Ime mora imati 1–60 karaktera." });
+    if (nadimak.length < 2 || nadimak.length > 30) return res.status(400).json({ ok: false, error: "Nadimak mora imati 2–30 karaktera." });
+    if (!/^\\d{4,12}$/.test(korisnickiId)) return res.status(400).json({ ok: false, error: "Korisnički ID mora imati 4–12 cifara." });
+    if (!trenutnaSifra) return res.status(400).json({ ok: false, error: "Unesi trenutnu šifru da potvrdiš izmene." });
+    if (novaSifra && novaSifra.length < 6) return res.status(400).json({ ok: false, error: "Nova šifra mora imati najmanje 6 karaktera." });
+    const current = await turso.execute({ sql: "SELECT sifra_hash FROM korisnici WHERE id = ? LIMIT 1", args: [me.id] });
+    if (!current.rows.length || !verifyPassword(trenutnaSifra, current.rows[0].sifra_hash)) {
+      return res.status(403).json({ ok: false, error: "Trenutna šifra nije ispravna." });
+    }
+    const duplicates = await turso.execute({
+      sql: "SELECT id, nadimak, korisnicki_id FROM korisnici WHERE id <> ? AND (lower(nadimak) = lower(?) OR korisnicki_id = ?) LIMIT 1",
+      args: [me.id, nadimak, korisnickiId],
+    });
+    if (duplicates.rows.length) {
+      const sameNick = String(duplicates.rows[0].nadimak).toLowerCase() === nadimak.toLowerCase();
+      return res.status(409).json({ ok: false, error: sameNick ? "Taj nadimak je već zauzet." : "Taj korisnički ID je već zauzet." });
+    }
+    if (novaSifra) {
+      await turso.execute({
+        sql: "UPDATE korisnici SET ime = ?, nadimak = ?, korisnicki_id = ?, sifra_hash = ? WHERE id = ?",
+        args: [ime, nadimak, korisnickiId, hashPassword(novaSifra), me.id],
+      });
+    } else {
+      await turso.execute({
+        sql: "UPDATE korisnici SET ime = ?, nadimak = ?, korisnicki_id = ? WHERE id = ?",
+        args: [ime, nadimak, korisnickiId, me.id],
+      });
+    }
+    return res.json({ ok: true, user: { id: me.id, ime, nadimak, korisnicki_id: korisnickiId, avatar: me.avatar } });
+  } catch (err) {
+    console.error("Settings update error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri čuvanju podešavanja." });
+  }
+});
+
+app.post("/api/upload-avatar", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const contentType = String(req.headers["content-type"] || "");
+    const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+    if (!boundaryMatch) return res.status(400).json({ ok: false, error: "Izaberi sliku profila." });
+    const boundary = boundaryMatch[1] || boundaryMatch[2];
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > 4 * 1024 * 1024) return res.status(413).json({ ok: false, error: "Profilna slika može imati najviše 4 MB." });
+      chunks.push(chunk);
+    }
+    const raw = Buffer.concat(chunks);
+    const boundaryBuf = Buffer.from(`--${boundary}`);
+    const headerEndMarker = Buffer.from("\\r\\n\\r\\n");
+    let pos = raw.indexOf(boundaryBuf);
+    let savedFile = null;
+    while (pos !== -1) {
+      const partStart = pos + boundaryBuf.length;
+      if (raw.slice(partStart, partStart + 2).equals(Buffer.from("--"))) break;
+      const headersEnd = raw.indexOf(headerEndMarker, partStart);
+      if (headersEnd === -1) break;
+      const headersText = raw.slice(partStart, headersEnd).toString("utf8");
+      const dataStart = headersEnd + headerEndMarker.length;
+      const nextBoundary = raw.indexOf(boundaryBuf, dataStart);
+      if (nextBoundary === -1) break;
+      const fileBuf = raw.slice(dataStart, nextBoundary - 2);
+      const mime = (headersText.match(/Content-Type:\\s*([^\\r\\n]+)/i)?.[1] || "").split(";")[0].trim().toLowerCase();
+      const extensions = { "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp" };
+      if (headersText.match(/filename="([^"]+)"/i) && fileBuf.length) {
+        if (!extensions[mime]) return res.status(415).json({ ok: false, error: "Dozvoljene su JPG, PNG, GIF i WEBP slike." });
+        const dir = path.join(__dirname, "uploads", "avatars");
+        await fs.mkdir(dir, { recursive: true });
+        const filename = `${me.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${extensions[mime]}`;
+        await fs.writeFile(path.join(dir, filename), fileBuf);
+        savedFile = `/uploads/avatars/${filename}`;
+        break;
+      }
+      pos = nextBoundary;
+    }
+    if (!savedFile) return res.status(400).json({ ok: false, error: "Slika nije pronađena." });
+    await turso.execute({ sql: "UPDATE korisnici SET avatar_url = ? WHERE id = ?", args: [savedFile, me.id] });
+    return res.status(201).json({ ok: true, avatar: savedFile });
+  } catch (err) {
+    console.error("Avatar upload error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri postavljanju profilne slike." });
   }
 });
 
