@@ -814,12 +814,11 @@ app.post("/api/aktivnost", async (req, res) => {
 app.get("/api/aktivni-korisnici", async (req, res) => {
   try {
     const me = await getSessionUser(req);
-    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da vidiš aktivne korisnike." });
-    await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [me.id] });
+    if (me) await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [me.id] });
     const rows = await turso.execute({
       sql: "SELECT id, ime, nadimak, avatar_url, uloga, poslednja_aktivnost_at FROM korisnici WHERE aktivan = 1 AND (poslednja_aktivnost_at >= datetime('now', '-90 seconds') OR id IN (SELECT DISTINCT korisnik_id FROM soba_prisustvo WHERE vidjen_at >= datetime('now', '-90 seconds'))) ORDER BY CASE uloga WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, lower(nadimak) ASC"
     });
-    return res.json({ ok: true, moj_id: me.id, korisnici: rows.rows.map(k => ({
+    return res.json({ ok: true, moj_id: me ? me.id : null, korisnici: rows.rows.map(k => ({
       id: Number(k.id), ime: k.ime, nadimak: k.nadimak,
       avatar: k.avatar_url || DEFAULT_AVATAR, uloga: k.uloga,
       poslednja_aktivnost_at: k.poslednja_aktivnost_at
