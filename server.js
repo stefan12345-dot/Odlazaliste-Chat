@@ -910,8 +910,16 @@ app.get("/api/poruke/:peerId", async (req, res) => {
     await turso.execute({ sql: "INSERT OR IGNORE INTO razgovori (korisnik_1_id, korisnik_2_id) VALUES (?, ?)", args: pair });
     const conv = await turso.execute({ sql: "SELECT id FROM razgovori WHERE korisnik_1_id = ? AND korisnik_2_id = ? LIMIT 1", args: pair });
     const conversationId = Number(conv.rows[0].id);
+    const hasAfter = Object.prototype.hasOwnProperty.call(req.query, "after");
+    const afterId = Number(req.query.after);
+    const validAfter = hasAfter && Number.isSafeInteger(afterId) && afterId >= 0;
     const result = await Promise.all([
-      turso.execute({ sql: "SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at FROM privatne_poruke WHERE razgovor_id = ? ORDER BY id DESC LIMIT 200", args: [conversationId] }),
+      turso.execute({
+        sql: validAfter
+          ? "SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at FROM privatne_poruke WHERE razgovor_id = ? AND id > ? ORDER BY id ASC LIMIT 100"
+          : "SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at FROM privatne_poruke WHERE razgovor_id = ? ORDER BY id DESC LIMIT 200",
+        args: validAfter ? [conversationId, afterId] : [conversationId]
+      }),
       turso.execute({ sql: "UPDATE privatne_poruke SET procitano = 1 WHERE razgovor_id = ? AND primalac_id = ?", args: [conversationId, me.id] })
     ]);
     return res.json({ ok: true, meId: me.id, poruke: result[0].rows.reverse().map(m => ({
