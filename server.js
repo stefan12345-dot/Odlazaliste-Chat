@@ -406,19 +406,28 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
       await turso.execute({ sql: "DELETE FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ?", args: [slug, me.id] });
     }
   } else {
-    guest = getOrCreateGuest(req, res);
-    if (isRefreshingSameRoom) {
-      const kicked = await turso.execute({
-        sql: "SELECT 1 FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ? LIMIT 1",
-        args: [slug, guest.guestId],
-      });
-      isKicked = kicked.rows.length > 0;
-    } else {
-      await turso.execute({ sql: "DELETE FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ?", args: [slug, guest.guestId] });
+    // Gost se prepoznaje samo ako već ima važeći guest cookie.
+    // Samo otvaranje sobe nikada ne sme da napravi novu gostujuću sesiju.
+    const cookies = parseCookies(req);
+    const existingGuest = verifySession(cookies[GUEST_COOKIE_NAME]);
+    if (existingGuest?.gid) {
+      guest = {
+        guestId: String(existingGuest.gid),
+        nadimak: String(existingGuest.gnick || `Gost_${String(existingGuest.gid).slice(0, 4)}`),
+      };
+      if (isRefreshingSameRoom) {
+        const kicked = await turso.execute({
+          sql: "SELECT 1 FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ? LIMIT 1",
+          args: [slug, guest.guestId],
+        });
+        isKicked = kicked.rows.length > 0;
+      } else {
+        await turso.execute({ sql: "DELETE FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ?", args: [slug, guest.guestId] });
+      }
     }
   }
 
-  const presencePromise = isKicked
+  const presencePromise = isKicked || (!me && !guest)
     ? Promise.resolve()
     : me
       ? turso.execute({
@@ -429,9 +438,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
         `,
         args: [slug, me.id],
       })
-    : (() => {
-        guest = getOrCreateGuest(req, res);
-        return turso.execute({
+      : turso.execute({
           sql: `
             INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at)
             VALUES (?, ?, ?, datetime('now'))
@@ -439,7 +446,6 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
           `,
           args: [slug, guest.guestId, guest.nadimak],
         });
-      })();
 
   const now = Date.now();
   if (now - lastPresenceCleanupAt > 60_000) {
@@ -1014,11 +1020,19 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
             args: [slug, me.id],
           });
         } else {
-          guest = getOrCreateGuest(req, res);
-          presenceTask = turso.execute({
-            sql: "INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at) VALUES (?, ?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')",
-            args: [slug, guest.guestId, guest.nadimak],
-          });
+          // Polling samo osvežava već postojeću gostujuću sesiju; ne kreira goste.
+          const cookies = parseCookies(req);
+          const existingGuest = verifySession(cookies[GUEST_COOKIE_NAME]);
+          if (existingGuest?.gid) {
+            guest = {
+              guestId: String(existingGuest.gid),
+              nadimak: String(existingGuest.gnick || `Gost_${String(existingGuest.gid).slice(0, 4)}`),
+            };
+            presenceTask = turso.execute({
+              sql: "INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at) VALUES (?, ?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')",
+              args: [slug, guest.guestId, guest.nadimak],
+            });
+          }
         }
       }
 
