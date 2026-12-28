@@ -1390,7 +1390,7 @@ app.post("/api/upload-avatar", async (req, res) => {
     }
     const raw = Buffer.concat(chunks);
     const boundaryBuf = Buffer.from(`--${boundary}`);
-    const headerEndMarker = Buffer.from("\\r\\n\\r\\n");
+    const headerEndMarker = Buffer.from("\r\n\r\n");
     let pos = raw.indexOf(boundaryBuf);
     let savedFile = null;
     while (pos !== -1) {
@@ -1403,7 +1403,7 @@ app.post("/api/upload-avatar", async (req, res) => {
       const nextBoundary = raw.indexOf(boundaryBuf, dataStart);
       if (nextBoundary === -1) break;
       const fileBuf = raw.slice(dataStart, nextBoundary - 2);
-      const mime = (headersText.match(/Content-Type:\\s*([^\\r\\n]+)/i)?.[1] || "").split(";")[0].trim().toLowerCase();
+      const mime = (headersText.match(/Content-Type:\s*([^\r\n]+)/i)?.[1] || "").split(";")[0].trim().toLowerCase();
       const extensions = { "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp" };
       if (headersText.match(/filename="([^"]+)"/i) && fileBuf.length) {
         if (!extensions[mime]) return res.status(415).json({ ok: false, error: "Dozvoljene su JPG, PNG, GIF i WEBP slike." });
@@ -1927,7 +1927,13 @@ app.post("/api/mod/prijave/:id/resi", async (req, res) => {
     }
 
     const targetId = Number(found.rows[0].prijavljeni_id);
-    if (targetId === me.id) return res.status(400).json({ ok: false, error: "Ne možeš kazniti samog sebe." });
+    const kaznenaAkcija = ["opomena", "suspenzija", "brisanje"].includes(akcija);
+    if (kaznenaAkcija && targetId === me.id) {
+      return res.status(400).json({ ok: false, error: "Ne možeš kazniti samog sebe." });
+    }
+    if (!["opomena", "suspenzija", "brisanje", "odbaci"].includes(akcija)) {
+      return res.status(400).json({ ok: false, error: "Nepoznata radnja." });
+    }
 
     let noviStatus = "odbacena";
     if (akcija === "opomena") {
