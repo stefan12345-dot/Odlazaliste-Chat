@@ -358,7 +358,7 @@ async function buildRoomMembers(slug) {
   const [users, guests] = await Promise.all([
     turso.execute({
       sql: `
-        SELECT k.id, k.ime, k.nadimak, k.avatar_url, k.uloga,
+        SELECT k.id, k.ime, k.nadimak, k.korisnicki_id, k.avatar_url, k.uloga,
                CASE WHEN sp.vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
         FROM soba_prisustvo sp
         JOIN korisnici k ON k.id = sp.korisnik_id
@@ -382,7 +382,7 @@ async function buildRoomMembers(slug) {
 
   return [
     ...users.rows.map((c) => ({
-      id: Number(c.id), ime: c.ime, nadimak: c.nadimak,
+      id: Number(c.id), korisnicki_id: c.korisnicki_id || String(c.id), ime: c.ime, nadimak: c.nadimak,
       avatar: c.avatar_url || DEFAULT_AVATAR, uloga: c.uloga,
       je_gost: false, aktivan_u_sobi: Boolean(Number(c.aktivan_u_sobi)),
     })),
@@ -603,7 +603,7 @@ async function initDb() {
 
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN avatar_url TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN korisnicki_id TEXT"); } catch {}
-  await turso.execute("UPDATE korisnici SET korisnicki_id = CAST(id AS TEXT) WHERE korisnicki_id IS NULL OR korisnicki_id = ''");
+  await turso.execute("UPDATE korisnici SET korisnicki_id = CAST(100000 + id AS TEXT) WHERE korisnicki_id IS NULL OR korisnicki_id = ''");
   await turso.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_korisnici_korisnicki_id ON korisnici(korisnicki_id)");
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN suspendovan_do TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN opomene INTEGER NOT NULL DEFAULT 0"); } catch {}
@@ -896,7 +896,7 @@ app.post("/api/register", async (req, res) => {
       args: [ime, nadimak, datumRodjenja, hashPassword(sifra), DEFAULT_AVATAR],
     });
     const newId = Number(inserted.lastInsertRowid);
-    await turso.execute({ sql: "UPDATE korisnici SET korisnicki_id = CAST(id AS TEXT) WHERE id = ?", args: [newId] });
+    await turso.execute({ sql: "UPDATE korisnici SET korisnicki_id = CAST(100000 + id AS TEXT) WHERE id = ?", args: [newId] });
     setSessionCookie(req, res, newId);
     return res.status(201).json({ ok: true, id: newId, nadimak });
   } catch (err) {
@@ -1295,6 +1295,29 @@ app.get("/api/podesavanja", async (req, res) => {
   } catch (err) {
     console.error("Settings load error:", err);
     return res.status(500).json({ ok: false, error: "Ne mogu da učitam podešavanja." });
+  }
+});
+
+
+app.get("/api/podesavanja/provera", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const nadimak = String(req.query.nadimak || "").trim();
+    const korisnickiId = String(req.query.korisnicki_id || "").trim();
+    const result = {};
+    if (nadimak.length >= 2) {
+      const row = await turso.execute({ sql: "SELECT id FROM korisnici WHERE lower(nadimak) = lower(?) AND id <> ? LIMIT 1", args: [nadimak, me.id] });
+      result.nadimak = row.rows.length ? "zauzet" : "slobodan";
+    }
+    if (/^\\d{4,12}$/.test(korisnickiId)) {
+      const row = await turso.execute({ sql: "SELECT id FROM korisnici WHERE korisnicki_id = ? AND id <> ? LIMIT 1", args: [korisnickiId, me.id] });
+      result.korisnicki_id = row.rows.length ? "zauzet" : "slobodan";
+    }
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error("Settings availability error:", err);
+    return res.status(500).json({ ok: false, error: "Provera trenutno nije uspela." });
   }
 });
 
