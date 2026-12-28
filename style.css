@@ -1637,41 +1637,34 @@ main.soba-cet {
     color: #6b7f91;
 }
 
-/* Ispravljen raspored chat soba: bez sabijanja sadržaja */
+/* Chat soba: puna visina za razgovor, bez zaključavanja cele stranice */
 body:has(main.soba-cet) {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-}
-
-body:has(main.soba-cet) > .marquee,
-body:has(main.soba-cet) > header,
-body:has(main.soba-cet) > nav {
-    flex: 0 0 auto;
+    display: block;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 main.soba-cet {
-    flex: 1 1 auto;
-    height: 0;
-    min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 270px;
     gap: 12px;
     width: 100%;
-    max-width: none;
-    margin: 0;
-    padding: 0 12px 12px;
-    overflow: hidden;
+    max-width: 1080px;
+    height: calc(100dvh - 190px);
+    min-height: 620px;
+    margin: 18px auto 34px;
+    padding: 0 12px;
+    overflow: visible;
 }
 
 .soba-kanal,
 .soba-clanovi {
     min-width: 0;
     min-height: 0;
-    height: auto;
+    height: 100%;
 }
 
 .soba-kanal-head {
@@ -1723,26 +1716,20 @@ main.soba-cet {
 }
 
 @media (max-width: 820px) {
-    body:has(main.soba-cet) {
-        height: auto;
-        min-height: 100vh;
-        min-height: 100dvh;
-        overflow-y: auto;
-    }
     main.soba-cet {
-        flex: 0 0 auto;
-        height: auto;
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(360px, 1fr) auto;
+        grid-template-rows: 520px auto;
         gap: 7px;
-        min-height: 560px;
+        height: auto;
+        min-height: 0;
+        margin: 12px auto 24px;
         padding: 0 7px 7px;
     }
 
     .soba-kanal {
         grid-row: 1;
-        min-height: 360px;
-        height: 360px;
+        height: 520px;
+        min-height: 520px;
     }
 
     .soba-clanovi {
@@ -1757,9 +1744,7 @@ main.soba-cet {
         padding: 5px 10px;
     }
 
-    .soba-clanovi-head h2 {
-        font-size: 13px;
-    }
+    .soba-clanovi-head h2 { font-size: 13px; }
 
     .soba-clanovi-lista {
         flex: 1 1 auto;
@@ -1777,16 +1762,8 @@ main.soba-cet {
         padding: 5px 7px;
     }
 
-    .soba-prisustvo-napomena {
-        margin: 3px 8px;
-        font-size: 11px;
-    }
-
-    .soba-kanal-head {
-        padding: 8px 10px;
-        gap: 7px;
-    }
-
+    .soba-prisustvo-napomena { margin: 3px 8px; font-size: 11px; }
+    .soba-kanal-head { padding: 8px 10px; gap: 7px; }
     .soba-kanal-head h1 { font-size: 16px; }
     .soba-kanal-head p { font-size: 11px; }
     .soba-prečice { gap: 4px; }
@@ -1794,42 +1771,38 @@ main.soba-cet {
     .soba-poruke { padding: 9px; gap: 7px; }
     .soba-poruka { padding: 8px 10px; }
     .soba-composer { gap: 6px; padding: 7px; }
+
     .soba-composer textarea,
-.soba-composer .soba-message-editor {
+    .soba-composer .soba-message-editor {
         min-height: 52px;
         max-height: 110px;
         padding: 8px 10px;
         font-size: 16px;
     }
+
     .soba-composer-actions { gap: 6px; }
     .soba-media-btns { gap: 5px; }
-    .soba-composer .viber-tool-btn {
-        min-height: 36px;
-        height: 36px;
-    }
-    .soba-composer .viber-send-btn {
-        min-height: 36px;
-        padding: 7px 11px;
-    }
+    .soba-composer .viber-tool-btn { min-height: 36px; height: 36px; }
+    .soba-composer .viber-send-btn { min-height: 36px; padding: 7px 11px; }
 }
 
 @media (max-width: 480px) {
     main.soba-cet {
-        flex-basis: 540px;
-        grid-template-rows: minmax(350px, 1fr) auto;
-        min-height: 540px;
+        grid-template-rows: 500px auto;
         gap: 5px;
         padding: 0 5px 5px;
     }
 
-    .soba-kanal { min-height: 350px; height: 350px; }
+    .soba-kanal { height: 500px; min-height: 500px; }
     .soba-clanovi { max-height: 94px; min-height: 72px; }
     .soba-kanal-head { align-items: flex-start; }
     .soba-kanal-head h1 { font-size: 15px; }
     .soba-prečice a { font-size: 10px; padding: 3px 6px; }
     .soba-poruka-tekst { font-size: 13px; }
+
     .soba-composer textarea,
-.soba-composer .soba-message-editor { min-height: 48px; }
+    .soba-composer .soba-message-editor { min-height: 48px; }
+
     .soba-media-upload { min-width: 72px; padding: 0 7px; font-size: 11px; }
     .soba-composer .viber-send-btn span { display: none; }
     .soba-composer .viber-send-btn {
