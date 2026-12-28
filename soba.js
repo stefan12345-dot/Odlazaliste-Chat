@@ -39,12 +39,19 @@
   let pollBusy = false;
 
   kickBtn?.addEventListener("click", async () => {
-    if (!selectedUser?.id || kickBtn.disabled) return;
-    if (!confirm(`Da li sigurno želiš da izbaciš korisnika ${selectedUser.nadimak} iz ove sobe?`)) return;
+    if (!selectedUser || kickBtn.disabled) return;
+    const isGuest = Boolean(selectedUser.je_gost);
+    const targetId = isGuest ? selectedUser.guest_id : selectedUser.id;
+    if (!targetId) return;
+    const label = isGuest ? "gosta" : "korisnika";
+    if (!confirm(`Da li sigurno želiš da izbaciš ${label} ${selectedUser.nadimak} iz ove sobe?`)) return;
     kickBtn.disabled = true;
     try {
+      const action = isGuest
+        ? `izbaci-gosta/${encodeURIComponent(targetId)}`
+        : `izbaci/${encodeURIComponent(targetId)}`;
       const res = await fetch(
-        `/api/mod/sobe/${encodeURIComponent(slug)}/izbaci/${selectedUser.id}`,
+        `/api/mod/sobe/${encodeURIComponent(slug)}/${action}`,
         { method: "POST", credentials: "same-origin" }
       );
       const data = await res.json().catch(() => ({}));
@@ -91,7 +98,7 @@
     kmModBtn.hidden = !canPromote;
 
     if (kickBtn) {
-      kickBtn.hidden = !(canKickInThisRoom && !user.je_gost && user.id !== me.id && user.uloga !== "admin");
+      kickBtn.hidden = !(canKickInThisRoom && (user.je_gost ? Boolean(user.guest_id) : user.id !== me.id && user.uloga !== "admin"));
     }
 
     modalEl.hidden = false;
