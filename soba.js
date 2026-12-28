@@ -347,7 +347,7 @@
     if (m.sadrzaj_tekst) {
       const p = document.createElement("p");
       p.className = "soba-poruka-tekst";
-const stickerPattern = /\\[\\[sticker:(https:\/\/img\.glittergfx\.com\/pixel\/[^\]\s]+)\]\]/gi;
+      const stickerPattern = /\[\[sticker:(https:\/\/img\.glittergfx\.com\/pixel\/[^\]\s]+)\]\]/gi;
       let cursor = 0;
       let match;
       while ((match = stickerPattern.exec(m.sadrzaj_tekst)) !== null) {
@@ -575,11 +575,11 @@ const stickerPattern = /\\[\\[sticker:(https:\/\/img\.glittergfx\.com\/pixel\/[^
         return;
       }
       if (node.tagName === "BR") {
-        parts.push("\\n");
+        parts.push("\n");
         return;
       }
       for (const child of node.childNodes) walk(child);
-      if (node.tagName === "DIV" || node.tagName === "P") parts.push("\\n");
+      if (node.tagName === "DIV" || node.tagName === "P") parts.push("\n");
     };
     for (const child of textarea.childNodes) walk(child);
     return parts.join("").replace(/\\n+$/, "").trim();
