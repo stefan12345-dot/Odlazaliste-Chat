@@ -1,4 +1,10 @@
 (async function () {
+    async function sendActivityHeartbeat() {
+      try { await fetch("/api/aktivnost", { method: "POST", credentials: "same-origin", cache: "no-store" }); } catch {}
+    }
+    sendActivityHeartbeat();
+    window.setInterval(sendActivityHeartbeat, 30000);
+
     const nav = document.querySelector("nav");
     if (!nav) return;
 
