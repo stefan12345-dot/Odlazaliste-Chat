@@ -45,7 +45,14 @@ main.main4 .viber-time{font:10px Arial,sans-serif;color:#527895}
 main.main4 .viber-bubble.sticker{background:transparent!important;border:0!important;box-shadow:none}
 main.main4 .viber-sticker-tray{padding:8px;background:#e2f2ff;border-top:1px solid #9fc9e5}
 main.main4 .viber-sticker-tray button{padding:3px;border:1px solid #8fc3e6;border-radius:4px;background:#fff}
-main.main4 .viber-composer{gap:5px;padding:8px;background:linear-gradient(#e8f6ff,#cfeaff);border-top:1px solid #8fc3e6}
+main.main4 .viber-composer{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:linear-gradient(#e8f6ff,#cfeaff);border-top:1px solid #8fc3e6}
+main.main4 .viber-composer-tools{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+main.main4 .viber-message-editor{flex:1 1 100%;min-width:0;min-height:62px;max-height:140px;overflow-y:auto;padding:8px 9px;border:1px solid #78b9e6;border-radius:4px;background:#fff;color:#173e58;font:13px/1.45 Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;outline-color:#2789ca}
+main.main4 .viber-message-editor:empty::before{content:attr(data-placeholder);color:#71879a;pointer-events:none}
+main.main4 .viber-message-editor img[data-sticker]{vertical-align:middle}
+main.main4 .viber-attachment-preview{display:flex;align-items:center;gap:8px;flex:1 1 100%;padding:6px 8px;border:1px dashed #8fc3e6;background:#f8fcff;color:#315b78;font:12px Arial,sans-serif}
+main.main4 .viber-attachment-preview[hidden]{display:none}
+main.main4 .viber-attachment-preview span{flex:1;min-width:0;overflow-wrap:anywhere}
 main.main4 .viber-tool-btn{width:32px;height:32px;padding:0;border:1px solid #78b9e6;border-radius:4px;background:linear-gradient(#fff,#d4efff);color:#07558c;box-shadow:0 1px 2px #06457a33}
 main.main4 .viber-composer input[type=text]{min-width:0;padding:7px 8px;border:1px solid #78b9e6;border-radius:4px;background:#fff;font:13px Arial,sans-serif}
 main.main4 .viber-send-btn{padding:7px 11px;border:1px solid #064f83;border-radius:4px;background:linear-gradient(#7cd1ff,#087ac5);color:#fff;text-shadow:0 -1px #06457a;box-shadow:0 1px 3px #06457a55;font:bold 12px Arial,sans-serif}
@@ -66,7 +73,8 @@ main.main4 .viber-modal label{color:#06457a}
  main.main4 .viber-send-btn span{display:inline}
  main.main4 .viber-send-btn{width:auto;height:32px;padding:7px 9px}
  main.main4 .viber-composer{flex-wrap:wrap}
- main.main4 .viber-composer input[type=text]{flex:1 1 120px}
+ main.main4 .viber-message-editor{flex-basis:100%}
+ main.main4 .viber-composer-tools{flex-wrap:wrap}
 }
 /* Brisanje sopstvene privatne poruke */
 main.main4 .viber-message-actions{display:flex;justify-content:flex-end;margin-top:3px}
