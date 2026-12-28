@@ -885,11 +885,11 @@ app.use(express.static(__dirname));
 
 app.post("/api/gost/ulazak", async (req, res) => {
   try {
-    const nadimak = String(req.body?.nadimak || "").trim().replace(/\\s+/g, " ");
+    const nadimak = String(req.body?.nadimak || "").trim().replace(/\s+/g, " ");
     if (nadimak.length < 2 || nadimak.length > 24) {
       return res.status(400).json({ ok: false, error: "Nadimak mora imati od 2 do 24 karaktera." });
     }
-    if (/[<>\\u0000-\\u001f]/.test(nadimak)) {
+    if (/[<>\u0000-\u001f]/.test(nadimak)) {
       return res.status(400).json({ ok: false, error: "Nadimak sadrži nedozvoljene znakove." });
     }
 
@@ -1380,7 +1380,7 @@ app.put("/api/podesavanja", async (req, res) => {
   try {
     const me = await getSessionUser(req);
     if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da menjaš podešavanja." });
-    const ime = String(req.body.ime || "").trim().replace(/\\s+/g, " ");
+    const ime = String(req.body.ime || "").trim().replace(/\s+/g, " ");
     const nadimak = String(req.body.nadimak || "").trim();
     const korisnickiId = String(req.body.korisnicki_id || "").trim();
     const datumRodjenja = String(req.body.datum_rodjenja || "").trim();
