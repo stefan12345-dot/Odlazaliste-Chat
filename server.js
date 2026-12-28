@@ -922,7 +922,7 @@ app.get("/api/poruke/:peerId", async (req, res) => {
       }),
       turso.execute({ sql: "UPDATE privatne_poruke SET procitano = 1 WHERE razgovor_id = ? AND primalac_id = ?", args: [conversationId, me.id] })
     ]);
-    return res.json({ ok: true, meId: me.id, poruke: result[0].rows.reverse().map(m => ({
+    return res.json({ ok: true, meId: me.id, poruke: (validAfter ? result[0].rows : result[0].rows.reverse()).map(m => ({
       id: Number(m.id), posiljalac_id: Number(m.posiljalac_id), primalac_id: Number(m.primalac_id),
       vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst, media_url: m.media_url,
       procitano: Number(m.procitano), poslato_at: m.poslato_at
