@@ -745,22 +745,22 @@ async function renderRoomPage(req, res, next) {
     const slug = sanitizeSlug(req.params.slug);
     if (!slug) return next();
 
-    const user = await getSessionUser(req).catch(() => null);
+    const sessionUser = await getSessionUser(req).catch(() => null);
     if (await isPrivateRoom(slug)) {
-      if (!user) return res.redirect(302, "/javne_sobe/privatne_sobe/pridruzi_se/");
-      const allowed = await isPrivateRoomMember(slug, user.id);
+      if (!sessionUser) return res.redirect(302, "/javne_sobe/privatne_sobe/pridruzi_se/");
+      const allowed = await isPrivateRoomMember(slug, sessionUser.id);
       if (!allowed) return res.redirect(302, "/javne_sobe/privatne_sobe/pridruzi_se/");
     }
 
     const fullPath = path.join(__dirname, "sobe", "index.html");
-    const [rawHtml, user] = await Promise.all([
+    const [rawHtml, resolvedUser] = await Promise.all([
       fs.readFile(fullPath, "utf8"),
-      Promise.resolve(user),
+      Promise.resolve(sessionUser),
     ]);
 
     // HTML se šalje odmah; poruke i članovi se učitavaju kroz API nakon prikaza stranice.
     const htmlWithSlug = rawHtml.replace(/data-soba="[^"]*"/, `data-soba="${escapeHtml(slug)}"`);
-    const withNav = injectNavUser(htmlWithSlug, user);
+    const withNav = injectNavUser(htmlWithSlug, resolvedUser);
 
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Room-Ssr", "0");
