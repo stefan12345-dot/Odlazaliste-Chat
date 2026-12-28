@@ -196,6 +196,22 @@ async function getSessionUser(req) {
   };
 }
 
+async function isPrivateRoomMember(slug, userId) {
+  const privateRoom = await turso.execute({
+    sql: "SELECT 1 FROM privatne_sobe p JOIN privatne_sobe_clanovi c ON c.soba_slug = p.slug WHERE p.slug = ? AND p.aktivna = 1 AND c.korisnik_id = ? LIMIT 1",
+    args: [slug, userId],
+  });
+  return privateRoom.rows.length > 0;
+}
+
+async function isPrivateRoom(slug) {
+  const found = await turso.execute({
+    sql: "SELECT 1 FROM privatne_sobe WHERE slug = ? AND aktivna = 1 LIMIT 1",
+    args: [slug],
+  });
+  return found.rows.length > 0;
+}
+
 async function canModerateRoom(user, slug) {
   if (!user) return false;
   if (user.uloga === "admin") return true;
@@ -385,6 +401,9 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
   if (sobaRes.rows.length === 0) return null;
 
   const me = preloadedUser !== undefined ? preloadedUser : await getSessionUser(req);
+  if (await isPrivateRoom(slug)) {
+    if (!me || !(await isPrivateRoomMember(slug, me.id))) return null;
+  }
   let guest = null;
 
   let refererPath = "";
@@ -618,6 +637,29 @@ async function initDb() {
   `);
 
   await turso.execute(`
+    CREATE TABLE IF NOT EXISTS privatne_sobe (
+      slug TEXT PRIMARY KEY,
+      naziv TEXT NOT NULL,
+      sifra_hash TEXT NOT NULL,
+      vlasnik_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      kreirano_at TEXT NOT NULL DEFAULT (datetime('now')),
+      aktivna INTEGER NOT NULL DEFAULT 1
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS privatne_sobe_clanovi (
+      soba_slug TEXT NOT NULL REFERENCES privatne_sobe(slug) ON DELETE CASCADE,
+      korisnik_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      pridruzen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (soba_slug, korisnik_id)
+    )
+  `);
+
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_privatne_sobe_vlasnik ON privatne_sobe (vlasnik_id, kreirano_at)");
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_privatne_sobe_clanovi_user ON privatne_sobe_clanovi (korisnik_id, soba_slug)");
+
+  await turso.execute(`
     CREATE TABLE IF NOT EXISTS soba_moderatori (
       soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
       korisnik_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
@@ -703,10 +745,17 @@ async function renderRoomPage(req, res, next) {
     const slug = sanitizeSlug(req.params.slug);
     if (!slug) return next();
 
+    const user = await getSessionUser(req).catch(() => null);
+    if (await isPrivateRoom(slug)) {
+      if (!user) return res.redirect(302, "/javne_sobe/privatne_sobe/pridruzi_se/");
+      const allowed = await isPrivateRoomMember(slug, user.id);
+      if (!allowed) return res.redirect(302, "/javne_sobe/privatne_sobe/pridruzi_se/");
+    }
+
     const fullPath = path.join(__dirname, "sobe", "index.html");
     const [rawHtml, user] = await Promise.all([
       fs.readFile(fullPath, "utf8"),
-      getSessionUser(req).catch(() => null),
+      Promise.resolve(user),
     ]);
 
     // HTML se šalje odmah; poruke i članovi se učitavaju kroz API nakon prikaza stranice.
@@ -986,6 +1035,84 @@ app.delete("/api/poruke/:messageId", async (req, res) => {
   }
 });
 
+app.get("/api/privatne-sobe", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da pregledaš privatne sobe." });
+    const result = await turso.execute({
+      sql: `SELECT p.slug, p.naziv, p.vlasnik_id, p.kreirano_at, c.pridruzen_at
+            FROM privatne_sobe_clanovi c
+            JOIN privatne_sobe p ON p.slug = c.soba_slug
+            WHERE c.korisnik_id = ? AND p.aktivna = 1
+            ORDER BY p.kreirano_at DESC`,
+      args: [me.id],
+    });
+    return res.json({ ok: true, sobe: result.rows.map(r => ({
+      slug: r.slug, naziv: r.naziv, vlasnik: Number(r.vlasnik_id) === me.id,
+      kreirano_at: r.kreirano_at, pridruzen_at: r.pridruzen_at
+    })) });
+  } catch (err) {
+    console.error("Private rooms list error:", err);
+    return res.status(500).json({ ok: false, error: "Ne mogu da učitam privatne sobe." });
+  }
+});
+
+app.post("/api/privatne-sobe", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen da napraviš privatnu sobu." });
+    const naziv = String(req.body.naziv || "").trim().replace(/\s+/g, " ");
+    const sifra = String(req.body.sifra || "");
+    if (naziv.length < 3 || naziv.length > 40) return res.status(400).json({ ok: false, error: "Ime grupe mora imati 3–40 karaktera." });
+    if (sifra.length < 4 || sifra.length > 80) return res.status(400).json({ ok: false, error: "Tajna šifra mora imati 4–80 karaktera." });
+    const slug = "priv-" + crypto.randomBytes(7).toString("hex");
+    await turso.execute({
+      sql: "INSERT INTO sobe (slug, naziv, opis, aktivan) VALUES (?, ?, 'Privatna grupa', 1)",
+      args: [slug, naziv],
+    });
+    await turso.execute({
+      sql: "INSERT INTO privatne_sobe (slug, naziv, sifra_hash, vlasnik_id) VALUES (?, ?, ?, ?)",
+      args: [slug, naziv, hashPassword(sifra), me.id],
+    });
+    await turso.execute({
+      sql: "INSERT INTO privatne_sobe_clanovi (soba_slug, korisnik_id) VALUES (?, ?)",
+      args: [slug, me.id],
+    });
+    await turso.execute({
+      sql: "INSERT OR IGNORE INTO soba_moderatori (soba_slug, korisnik_id) VALUES (?, ?)",
+      args: [slug, me.id],
+    });
+    return res.status(201).json({ ok: true, soba: { slug, naziv }, url: `/javne_sobe/${slug}/` });
+  } catch (err) {
+    console.error("Private room create error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri kreiranju privatne grupe." });
+  }
+});
+
+app.post("/api/privatne-sobe/pridruzi-se", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da se pridružiš privatnoj grupi." });
+    const sifra = String(req.body.sifra || "");
+    if (!sifra || sifra.length > 80) return res.status(400).json({ ok: false, error: "Unesi tajnu šifru grupe." });
+    const rooms = await turso.execute({
+      sql: "SELECT slug, naziv, sifra_hash FROM privatne_sobe WHERE aktivna = 1",
+    });
+    const matches = rooms.rows.filter(room => verifyPassword(sifra, room.sifra_hash));
+    if (!matches.length) return res.status(404).json({ ok: false, error: "Nije pronađena grupa sa tom šifrom." });
+    if (matches.length > 1) return res.status(409).json({ ok: false, error: "Ova šifra se koristi u više grupa. Vlasnici treba da postave različite šifre." });
+    const room = matches[0];
+    await turso.execute({
+      sql: "INSERT OR IGNORE INTO privatne_sobe_clanovi (soba_slug, korisnik_id) VALUES (?, ?)",
+      args: [room.slug, me.id],
+    });
+    return res.json({ ok: true, soba: { slug: room.slug, naziv: room.naziv }, url: `/javne_sobe/${room.slug}/` });
+  } catch (err) {
+    console.error("Private room join error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri pridruživanju grupi." });
+  }
+});
+
 app.post("/api/logout", (req, res) => {
   clearSessionCookie(req, res);
   return res.json({ ok: true });
@@ -999,6 +1126,9 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
     if (hasAfter && Number.isSafeInteger(afterId) && afterId >= 0) {
       // Jedna provera sesije po zahtevu; prisustvo, poruke i članovi se učitavaju paralelno.
       const me = await getSessionUser(req);
+      if (await isPrivateRoom(slug)) {
+        if (!me || !(await isPrivateRoomMember(slug, me.id))) return res.status(403).json({ ok: false, error: "Nemaš pristup ovoj privatnoj grupi." });
+      }
       let guest = null;
 
       if (me) {
@@ -1116,6 +1246,9 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
     if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen za slanje poruka." });
 
     const slug = sanitizeSlug(req.params.slug);
+    if (await isPrivateRoom(slug)) {
+      if (!(await isPrivateRoomMember(slug, me.id))) return res.status(403).json({ ok: false, error: "Nemaš pristup ovoj privatnoj grupi." });
+    }
     const kicked = await turso.execute({
       sql: "SELECT 1 FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
       args: [slug, me.id],
