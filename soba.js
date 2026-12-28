@@ -35,6 +35,8 @@
   let mediaRecorder = null;
   let audioChunks = [];
   let kickBtn = null;
+  let lastMessageId = 0;
+  let pollBusy = false;
 
   function ensureKickButton() {
     if (!modalEl || kickBtn) return;
@@ -194,7 +196,15 @@
 
     item.appendChild(head);
 
-    if (m.vrsta === "nalepnica") {
+    const mediaUrl = String(m.media_url || "");
+    const isImage = /\.(?:jpe?g|png|gif|webp)(?:$|\?)/i.test(mediaUrl) || (m.vrsta === "tekst" && Boolean(mediaUrl));
+    if (isImage && mediaUrl) {
+      const img = document.createElement("img");
+      img.src = mediaUrl; img.alt = "Slika u poruci"; img.loading = "lazy";
+      img.style.maxWidth = "min(320px, 100%)"; img.style.maxHeight = "320px";
+      img.style.objectFit = "contain"; img.style.borderRadius = "10px";
+      item.appendChild(img);
+    } else if (m.vrsta === "nalepnica") {
       const img = document.createElement("img");
       img.src = m.media_url;
       img.alt = "Nalepnica";
@@ -217,13 +227,14 @@
       video.style.maxWidth = "300px";
       video.style.borderRadius = "8px";
       item.appendChild(video);
-    } else {
+    }
+    if (m.sadrzaj_tekst) {
       const p = document.createElement("p");
       p.className = "soba-poruka-tekst";
-      p.textContent = m.sadrzaj_tekst || "";
+      p.textContent = m.sadrzaj_tekst;
       item.appendChild(p);
     }
-
+    lastMessageId = Math.max(lastMessageId, Number(m.id) || 0);
     porukeEl.appendChild(item);
   }
 
@@ -241,6 +252,7 @@
     }
 
     porukeEl.innerHTML = "";
+    lastMessageId = 0;
     for (const m of data.poruke || []) renderMessage(m);
     porukeEl.scrollTop = porukeEl.scrollHeight;
 
@@ -307,7 +319,13 @@
       credentials: "same-origin",
       body: JSON.stringify(payload),
     });
-    if (res.ok) await loadRoom();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) { alert(data.error || "Poruka nije poslata."); return false; }
+    if (data.poruka && Number(data.poruka.id) > lastMessageId) {
+      renderMessage(data.poruka);
+      porukeEl.scrollTop = porukeEl.scrollHeight;
+    }
+    return true;
   }
 
   async function uploadMedia(blobOrFile, filename) {
@@ -320,13 +338,23 @@
   }
 
   async function loadRoom() {
-    const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke`, {
-      credentials: "same-origin",
-      cache: "no-store",
-    });
+    const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke`, { credentials: "same-origin", cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
     if (data?.ok) applyRoomData(data);
+  }
+
+  async function pollNewMessages() {
+    if (pollBusy || !lastMessageId || document.hidden) return;
+    pollBusy = true;
+    try {
+      const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke?after=${lastMessageId}&touch=1`, { credentials: "same-origin", cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      for (const m of data.poruke || []) if (Number(m.id) > lastMessageId) renderMessage(m);
+      if (data.poruke?.length) porukeEl.scrollTop = porukeEl.scrollHeight;
+    } catch (err) { console.warn("Room update failed:", err); }
+    finally { pollBusy = false; }
   }
 
   textarea?.addEventListener("keydown", (e) => {
@@ -352,7 +380,9 @@
     const btn = e.target.closest("[data-sticker]");
     if (!btn) return;
     stickerTray.hidden = true;
-    await sendRoomMessage({ vrsta: "nalepnica", media_url: btn.dataset.sticker });
+    const tekst = textarea?.value.trim() || "";
+    if (textarea) textarea.value = "";
+    await sendRoomMessage({ vrsta: "nalepnica", media_url: btn.dataset.sticker, sadrzaj_tekst: tekst });
   });
 
   recordBtn?.addEventListener("click", async () => {
@@ -379,13 +409,35 @@
     const file = videoInput.files?.[0];
     if (!file) return;
     const url = await uploadMedia(file, file.name || `soba-video-${Date.now()}.mp4`);
-    if (url) await sendRoomMessage({ vrsta: "video", media_url: url });
+    if (url) {
+      const tekst = textarea?.value.trim() || "";
+      if (textarea) textarea.value = "";
+      await sendRoomMessage({ vrsta: "video", media_url: url, sadrzaj_tekst: tekst });
+    }
     videoInput.value = "";
   });
 
-  const heartbeatTimer = setInterval(() => {
-    loadRoom();
-  }, 20000);
+  const imageInput = document.createElement("input");
+  imageInput.type = "file"; imageInput.accept = "image/jpeg,image/png,image/gif,image/webp"; imageInput.hidden = true;
+  document.body.appendChild(imageInput);
+  const imageBtn = document.createElement("button");
+  imageBtn.type = "button"; imageBtn.textContent = "Slika"; imageBtn.title = "Pošalji sliku";
+  imageBtn.className = "soba-media-btn";
+  videoInput?.parentElement?.insertBefore(imageBtn, videoInput);
+  imageBtn.addEventListener("click", () => imageInput.click());
+  imageInput.addEventListener("change", async () => {
+    const file = imageInput.files?.[0]; if (!file) return;
+    const url = await uploadMedia(file, file.name);
+    if (url) {
+      const tekst = textarea?.value.trim() || "";
+      if (textarea) textarea.value = "";
+      await sendRoomMessage({ vrsta: "tekst", media_url: url, sadrzaj_tekst: tekst });
+    }
+    imageInput.value = "";
+  });
+
+  const pollTimer = setInterval(pollNewMessages, 2500);
+  const heartbeatTimer = setInterval(loadRoom, 20000);
 
   function leaveRoom() {
     const url = `/api/sobe/${encodeURIComponent(slug)}/napusti`;
@@ -398,6 +450,7 @@
 
   window.addEventListener("pagehide", () => {
     clearInterval(heartbeatTimer);
+    clearInterval(pollTimer);
     leaveRoom();
   });
 
