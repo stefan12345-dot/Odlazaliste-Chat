@@ -1641,11 +1641,10 @@ main.soba-cet {
 body:has(main.soba-cet) {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
-    min-height: 100dvh;
-    height: auto;
-    overflow-x: hidden;
-    overflow-y: auto;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
 }
 
 body:has(main.soba-cet) > .marquee,
@@ -1655,13 +1654,14 @@ body:has(main.soba-cet) > nav {
 }
 
 main.soba-cet {
-    flex: 1 0 520px;
+    flex: 1 1 auto;
+    height: 0;
+    min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 270px;
     gap: 12px;
     width: 100%;
     max-width: none;
-    min-height: 520px;
     margin: 0;
     padding: 0 12px 12px;
     overflow: hidden;
@@ -1671,7 +1671,7 @@ main.soba-cet {
 .soba-clanovi {
     min-width: 0;
     min-height: 0;
-    height: 100%;
+    height: auto;
 }
 
 .soba-kanal-head {
@@ -1680,9 +1680,13 @@ main.soba-cet {
 }
 
 .soba-poruke {
-    flex: 1 1 auto;
-    min-height: 120px;
-    overscroll-behavior: contain;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
 }
 
 .soba-composer {
@@ -1719,8 +1723,15 @@ main.soba-cet {
 }
 
 @media (max-width: 820px) {
+    body:has(main.soba-cet) {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+        overflow-y: auto;
+    }
     main.soba-cet {
-        flex: 1 0 560px;
+        flex: 0 0 auto;
+        height: auto;
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(360px, 1fr) auto;
         gap: 7px;
@@ -1731,6 +1742,7 @@ main.soba-cet {
     .soba-kanal {
         grid-row: 1;
         min-height: 360px;
+        height: 360px;
     }
 
     .soba-clanovi {
@@ -1810,7 +1822,7 @@ main.soba-cet {
         padding: 0 5px 5px;
     }
 
-    .soba-kanal { min-height: 350px; }
+    .soba-kanal { min-height: 350px; height: 350px; }
     .soba-clanovi { max-height: 94px; min-height: 72px; }
     .soba-kanal-head { align-items: flex-start; }
     .soba-kanal-head h1 { font-size: 15px; }
