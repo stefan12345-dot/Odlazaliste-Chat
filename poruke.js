@@ -28,6 +28,9 @@
   let activePeer = null;
   let mediaRecorder = null;
   let audioChunks = [];
+  let lastMessageId = 0;
+  let privatePollTimer = null;
+  let privatePollBusy = false;
 
   function syncComposerState() {
     const enabled = Boolean(activePeer);
@@ -252,7 +255,9 @@
 
   async function selectPeer(peer) {
     activePeer = peer;
-    syncComposerState(); // <--- otključava unos kad je čet izabran
+    lastMessageId = 0;
+    if (messagesBox) messagesBox.innerHTML = "";
+    syncComposerState();
 
     if (peerNameEl) peerNameEl.textContent = peer.nadimak;
     if (peerAvatarEl) peerAvatarEl.src = peer.avatar || FALLBACK_AVATAR;
@@ -262,23 +267,60 @@
     renderChats(searchEl?.value || "");
 
     try {
-      const res = await fetch(`/api/poruke/${peer.id}`, { credentials: "same-origin" });
-      if (!res.ok) return;
+      const selectedPeerId = Number(peer.id);
+      const res = await fetch(`/api/poruke/${peer.id}`, { credentials: "same-origin", cache: "no-store" });
+      if (!res.ok || Number(activePeer?.id) !== selectedPeerId) return;
       const data = await res.json();
       if (!messagesBox) return;
       messagesBox.innerHTML = "";
+      lastMessageId = 0;
       for (const m of data.poruke || []) {
         appendBubble({
           id: m.id,
-          side: m.posiljalac_id === data.meId ? "outgoing" : "incoming",
+          side: Number(m.posiljalac_id) === Number(data.meId) ? "outgoing" : "incoming",
           vrsta: m.vrsta,
           tekst: m.sadrzaj_tekst,
           mediaUrl: m.media_url,
           procitano: m.procitano,
         });
+        lastMessageId = Math.max(lastMessageId, Number(m.id) || 0);
       }
     } catch {
       // Ignoriši mrežnu grešku
+    }
+  }
+
+  async function pollPrivateMessages() {
+    if (privatePollBusy || document.hidden || !activePeer) return;
+    privatePollBusy = true;
+    const peerId = Number(activePeer.id);
+    try {
+      const res = await fetch(`/api/poruke/${peerId}?after=${lastMessageId}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!res.ok || Number(activePeer?.id) !== peerId) return;
+      const data = await res.json();
+      for (const m of data.poruke || []) {
+        const id = Number(m.id);
+        if (!id || id <= lastMessageId) continue;
+        appendBubble({
+          id,
+          side: Number(m.posiljalac_id) === Number(data.meId) ? "outgoing" : "incoming",
+          vrsta: m.vrsta,
+          tekst: m.sadrzaj_tekst,
+          mediaUrl: m.media_url,
+          procitano: m.procitano,
+        });
+        lastMessageId = Math.max(lastMessageId, id);
+      }
+      if ((data.poruke || []).some(m => Number(m.posiljalac_id) !== Number(data.meId))) {
+        loadChats();
+      }
+    } catch {
+      // Sledeći ciklus ponavlja proveru.
+    } finally {
+      privatePollBusy = false;
     }
   }
 
@@ -352,7 +394,10 @@
     if (stickerTray) stickerTray.hidden = true;
     stickerBtn?.classList.remove("active");
     const sent = await sendMessage({ vrsta: "nalepnica", media_url: stickerUrl });
-    if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "nalepnica", mediaUrl: stickerUrl });
+    if (sent?.id) {
+      appendBubble({ id: sent.id, side: "outgoing", vrsta: "nalepnica", mediaUrl: stickerUrl });
+      lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
+    }
     await loadChats();
   });
 
@@ -376,7 +421,10 @@
         const savedUrl = await uploadMedia(blob, `glas-${Date.now()}.webm`);
         if (savedUrl) {
           const sent = await sendMessage({ vrsta: "audio", media_url: savedUrl });
-          if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "audio", mediaUrl: savedUrl });
+          if (sent?.id) {
+            appendBubble({ id: sent.id, side: "outgoing", vrsta: "audio", mediaUrl: savedUrl });
+            lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
+          }
           await loadChats();
         }
       };
@@ -394,7 +442,10 @@
     const savedUrl = await uploadMedia(file, file.name || `video-${Date.now()}.mp4`);
     if (savedUrl) {
       const sent = await sendMessage({ vrsta: "video", media_url: savedUrl });
-      if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "video", mediaUrl: savedUrl });
+      if (sent?.id) {
+        appendBubble({ id: sent.id, side: "outgoing", vrsta: "video", mediaUrl: savedUrl });
+        lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
+      }
       await loadChats();
     }
     videoInput.value = "";
@@ -407,11 +458,18 @@
     if (!tekst) return;
     msgInput.value = "";
     const sent = await sendMessage({ vrsta: "tekst", sadrzaj_tekst: tekst });
-    if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "tekst", tekst });
+    if (sent?.id) {
+      appendBubble({ id: sent.id, side: "outgoing", vrsta: "tekst", tekst });
+      lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
+    }
     else msgInput.value = tekst;
     await loadChats();
   });
 
-  syncComposerState(); // <--- odmah zaključava pri učitavanju stranice
+  syncComposerState();
   loadChats();
+  privatePollTimer = setInterval(pollPrivateMessages, 1000);
+  window.addEventListener("pagehide", () => {
+    if (privatePollTimer) clearInterval(privatePollTimer);
+  });
 })();
