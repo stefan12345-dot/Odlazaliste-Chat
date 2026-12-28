@@ -837,7 +837,6 @@ app.get("/zahtevi-za-prijavu/", async (req, res, next) => {
 const PAGE_ROUTES = [
   ["/", "index.html"],
   ["/javne_sobe/", "javne_sobe/index.html"],
-  ["/javan_blog/", "javan_blog/index.html"],
   ["/pravila/", "pravila/index.html"],
   ["/prijavi_se/", "prijavi_se/index.html"],
   ["/registruj_se/", "registruj_se/index.html"],
