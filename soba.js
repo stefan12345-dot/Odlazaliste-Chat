@@ -40,6 +40,69 @@
   let kickedOut = false;
   let pollTimer = null;
 
+  const restorePanel = document.createElement("section");
+  restorePanel.hidden = true;
+  restorePanel.style.cssText = "margin-top:18px;padding-top:12px;border-top:1px solid #b8cce0;";
+  const restoreTitle = document.createElement("h3");
+  restoreTitle.textContent = "Izbačeni korisnici";
+  restoreTitle.style.cssText = "margin:0 0 8px;font-size:16px;";
+  const restoreList = document.createElement("div");
+  restorePanel.append(restoreTitle, restoreList);
+  clanoviEl?.parentElement?.appendChild(restorePanel);
+
+  async function loadKickedUsers() {
+    const canManage = me?.uloga === "admin" || (me?.uloga === "moderator" && Boolean(me?.can_moderate));
+    if (!canManage) {
+      restorePanel.hidden = true;
+      return;
+    }
+    try {
+      const response = await fetch(`/api/mod/sobe/${encodeURIComponent(slug)}/izbaceni`, {
+        credentials: "same-origin", cache: "no-store"
+      });
+      if (!response.ok) {
+        restorePanel.hidden = true;
+        return;
+      }
+      const data = await response.json();
+      restoreList.replaceChildren();
+      for (const user of data.korisnici || []) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;padding:6px;background:#edf4fb;border:1px solid #c5d7e8;border-radius:4px;";
+        const name = document.createElement("span");
+        name.textContent = user.nadimak;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "viber-btn-secondary";
+        button.textContent = "Vrati u sobu";
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            const result = await fetch(`/api/mod/sobe/${encodeURIComponent(slug)}/vrati/${encodeURIComponent(user.id)}`, {
+              method: "POST", credentials: "same-origin"
+            });
+            const payload = await result.json().catch(() => ({}));
+            if (!result.ok || !payload.ok) {
+              alert(payload.error || "Korisnik nije vraćen.");
+              button.disabled = false;
+              return;
+            }
+            await loadKickedUsers();
+            await loadRoom();
+          } catch {
+            alert("Nema veze sa serverom. Pokušaj ponovo.");
+            button.disabled = false;
+          }
+        });
+        row.append(name, button);
+        restoreList.appendChild(row);
+      }
+      restorePanel.hidden = !(data.korisnici || []).length;
+    } catch {
+      restorePanel.hidden = true;
+    }
+  }
+
   kickBtn?.addEventListener("click", async () => {
     if (!selectedUser || kickBtn.disabled) return;
     const isGuest = Boolean(selectedUser.je_gost);
@@ -419,7 +482,7 @@
     const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke`, { credentials: "same-origin", cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    if (data?.ok) applyRoomData(data);
+    if (data?.ok) { applyRoomData(data); await loadKickedUsers(); }
   }
 
   async function pollNewMessages() {
@@ -458,6 +521,7 @@
         if (!porukeEl.querySelector(`[data-message-id="${Number(m.id)}"]`)) renderMessage(m);
       }
       if (Array.isArray(data.clanovi)) renderMembers(data.clanovi);
+      await loadKickedUsers();
 
       if (data.poruke?.length && beforeBottom) porukeEl.scrollTop = porukeEl.scrollHeight;
     } catch (err) { console.warn("Room update failed:", err); }
