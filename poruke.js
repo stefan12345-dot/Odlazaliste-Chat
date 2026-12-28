@@ -142,7 +142,7 @@
     }
   }
 
-  function appendBubble({ side, vrsta, tekst, mediaUrl, procitano }) {
+  function appendBubble({ id, side, vrsta, tekst, mediaUrl, procitano }) {
     if (!messagesBox) return;
     const wrap = document.createElement("div");
     wrap.className = `viber-msg ${side}`;
@@ -188,6 +188,21 @@
     }
     bubble.appendChild(time);
 
+    if (side === "outgoing" && id) {
+      const actions = document.createElement("div");
+      actions.className = "viber-message-actions";
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "viber-delete-message";
+      del.title = "Obriši moju poruku";
+      del.setAttribute("aria-label", "Obriši moju poruku");
+      del.innerHTML = '<i class="fa-solid fa-trash"></i>';
+      del.addEventListener("click", () => deleteMessage(id, wrap));
+      actions.appendChild(del);
+      bubble.appendChild(actions);
+    }
+
+    wrap.dataset.messageId = id || "";
     wrap.appendChild(bubble);
     messagesBox.appendChild(wrap);
     messagesBox.scrollTop = messagesBox.scrollHeight;
@@ -203,6 +218,19 @@
     });
     if (!res.ok) return null;
     return res.json();
+  }
+
+  async function deleteMessage(id, element) {
+    if (!id || !confirm("Da li želiš da obrišeš ovu poruku?")) return;
+    try {
+      const res = await fetch(`/api/poruke/${id}`, { method: "DELETE", credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(data.error || "Poruka nije obrisana.");
+      element?.remove();
+      await loadChats();
+    } catch {
+      alert("Greška u komunikaciji sa serverom.");
+    }
   }
 
   async function uploadMedia(blobOrFile, filename) {
@@ -241,6 +269,7 @@
       messagesBox.innerHTML = "";
       for (const m of data.poruke || []) {
         appendBubble({
+          id: m.id,
           side: m.posiljalac_id === data.meId ? "outgoing" : "incoming",
           vrsta: m.vrsta,
           tekst: m.sadrzaj_tekst,
@@ -322,8 +351,8 @@
     const stickerUrl = btn.dataset.sticker;
     if (stickerTray) stickerTray.hidden = true;
     stickerBtn?.classList.remove("active");
-    appendBubble({ side: "outgoing", vrsta: "nalepnica", mediaUrl: stickerUrl });
-    await sendMessage({ vrsta: "nalepnica", media_url: stickerUrl });
+    const sent = await sendMessage({ vrsta: "nalepnica", media_url: stickerUrl });
+    if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "nalepnica", mediaUrl: stickerUrl });
     await loadChats();
   });
 
@@ -344,11 +373,10 @@
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(audioChunks, { type: "audio/webm" });
         const localUrl = URL.createObjectURL(blob);
-        appendBubble({ side: "outgoing", vrsta: "audio", mediaUrl: localUrl });
-
         const savedUrl = await uploadMedia(blob, `glas-${Date.now()}.webm`);
         if (savedUrl) {
-          await sendMessage({ vrsta: "audio", media_url: savedUrl });
+          const sent = await sendMessage({ vrsta: "audio", media_url: savedUrl });
+          if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "audio", mediaUrl: savedUrl });
           await loadChats();
         }
       };
@@ -363,12 +391,10 @@
     if (!activePeer) return;
     const file = videoInput.files?.[0];
     if (!file) return;
-    const localUrl = URL.createObjectURL(file);
-    appendBubble({ side: "outgoing", vrsta: "video", mediaUrl: localUrl });
-
     const savedUrl = await uploadMedia(file, file.name || `video-${Date.now()}.mp4`);
     if (savedUrl) {
-      await sendMessage({ vrsta: "video", media_url: savedUrl });
+      const sent = await sendMessage({ vrsta: "video", media_url: savedUrl });
+      if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "video", mediaUrl: savedUrl });
       await loadChats();
     }
     videoInput.value = "";
@@ -380,8 +406,9 @@
     const tekst = msgInput.value.trim();
     if (!tekst) return;
     msgInput.value = "";
-    appendBubble({ side: "outgoing", vrsta: "tekst", tekst });
-    await sendMessage({ vrsta: "tekst", sadrzaj_tekst: tekst });
+    const sent = await sendMessage({ vrsta: "tekst", sadrzaj_tekst: tekst });
+    if (sent?.id) appendBubble({ id: sent.id, side: "outgoing", vrsta: "tekst", tekst });
+    else msgInput.value = tekst;
     await loadChats();
   });
 
