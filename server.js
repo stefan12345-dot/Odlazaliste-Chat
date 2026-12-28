@@ -1107,6 +1107,7 @@ app.post("/api/privatne-sobe/pridruzi-se", async (req, res) => {
     if (!sifra || sifra.length > 80) return res.status(400).json({ ok: false, error: "Unesi tajnu šifru grupe." });
     const rooms = await turso.execute({
       sql: "SELECT slug, naziv, sifra_hash FROM privatne_sobe WHERE aktivna = 1",
+      args: [],
     });
     const matches = rooms.rows.filter(room => verifyPassword(sifra, room.sifra_hash));
     if (!matches.length) return res.status(404).json({ ok: false, error: "Nije pronađena grupa sa tom šifrom." });
