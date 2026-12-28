@@ -1,118 +1,143 @@
+css
 .podesavanja-main {
-  width: min(760px, calc(100% - 24px));
-  margin: 22px auto 40px;
-  padding: 18px 22px 24px;
-  color: #173e60;
-  background: #f8fcff;
-  border: 1px solid #a9cde8;
-  border-top: 3px solid #1687cf;
-  box-shadow: 0 3px 12px rgba(6, 69, 122, .13);
-  text-align: left;
+    width: 100%;
+    max-width: 480px;
+    margin: 4px auto;
+    padding: 4px 2px;
+    color: #111111;
+    border-top: 1px solid #8eb8d9;
+    border-bottom: 1px solid #8eb8d9;
+    text-align: center;
 }
+
 .podesavanja-main h1 {
-  margin: 0 0 6px;
-  color: #07558e;
-  font-size: 23px;
+    margin: 2px 0 4px;
+    color: #054980;
+    font-size: 15px;
 }
+
 .podesavanja-uvod {
-  margin: 0 0 18px;
-  color: #456b89;
-  font-size: 13px;
+    margin: 0 0 6px;
+    color: #333333;
+    font-size: 12px;
 }
+
 .podesavanja-sekcija {
-  padding: 16px 0;
-  border-top: 1px solid #c4dcec;
+    padding: 6px 0;
+    border-top: 1px solid #8eb8d9;
 }
+
 .podesavanja-sekcija h2 {
-  margin: 0 0 14px;
-  color: #07558e;
-  font-size: 17px;
+    margin: 0 0 6px;
+    color: #054980;
+    font-size: 13px;
 }
+
 .podesavanja-sekcija label:not(.podesavanja-dugme) {
-  display: block;
-  margin: 12px 0 5px;
-  color: #174e77;
-  font-size: 13px;
-  font-weight: bold;
+    display: block;
+    margin: 5px 0 2px;
+    color: #054980;
+    font-size: 12px;
+    font-weight: bold;
 }
-.podesavanja-sekcija label span { color: #c52222; }
+
+.podesavanja-sekcija label span {
+    color: #9e1b1b;
+}
+
 .podesavanja-sekcija input:not([type="file"]) {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 440px;
-  padding: 9px 10px;
-  color: #183b56;
-  background: #fff;
-  border: 1px solid #9ebfd8;
-  border-radius: 3px;
-  font: 14px Arial, sans-serif;
+    display: inline-block;
+    box-sizing: border-box;
+    width: 90%;
+    max-width: 240px;
+    padding: 2px 4px;
+    color: #111111;
+    background: #ffffff;
+    border: 1px solid #7aa8cc;
+    font: 12px Arial, Tahoma, sans-serif;
 }
+
 .podesavanja-sekcija input:focus {
-  outline: 2px solid #b6e1ff;
-  border-color: #1687cf;
+    outline: none;
+    border-color: #054980;
 }
+
 .podesavanja-avatar-red {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+    display: block;
+    text-align: center;
 }
+
 #avatar-preview {
-  width: 92px;
-  height: 92px;
-  object-fit: cover;
-  border: 1px solid #8bb8d8;
-  background: white;
-  padding: 3px;
+    display: inline-block;
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border: 1px solid #7aa8cc;
+    background: #ffffff;
+    padding: 1px;
+    margin-bottom: 4px;
 }
+
 .podesavanja-dugme {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 12px;
-  padding: 8px 14px;
-  color: white;
-  background: linear-gradient(#319fe7, #0874bd);
-  border: 1px solid #075e9c;
-  border-radius: 3px;
-  font: bold 13px Arial, sans-serif;
-  cursor: pointer;
-  text-decoration: none;
+    display: inline-block;
+    margin-top: 5px;
+    padding: 2px 8px;
+    color: #ffffff;
+    background: #054980;
+    border: 1px solid #032f54;
+    font: bold 12px Arial, Tahoma, sans-serif;
+    cursor: pointer;
+    text-decoration: none;
 }
-.podesavanja-dugme:hover { filter: brightness(1.07); }
-.podesavanja-dugme:disabled { opacity: .6; cursor: wait; }
+
+.podesavanja-dugme:hover {
+    background: #0b6cb8;
+}
+
+.podesavanja-dugme:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
 .podesavanja-napomena {
-  max-width: 520px;
-  margin: 6px 0 0;
-  color: #607d94;
-  font-size: 12px;
-  line-height: 1.5;
+    margin: 4px auto 0;
+    color: #444444;
+    font-size: 11px;
+    line-height: 1.3;
 }
+
 .podesavanja-provera {
-  display: block;
-  min-height: 15px;
-  margin-top: 4px;
-  font-size: 12px;
+    display: block;
+    min-height: 14px;
+    margin-top: 2px;
+    font-size: 11px;
 }
+
 .podesavanja-status {
-  min-height: 18px;
-  margin: 10px 0 0;
-  font-size: 13px;
+    min-height: 15px;
+    margin: 5px 0 0;
+    font-size: 12px;
+    font-weight: bold;
 }
+
 .podesavanja-status[data-state="success"],
-.podesavanja-provera[data-state="success"] { color: #16743a; }
+.podesavanja-provera[data-state="success"] {
+    color: #0a5a2b;
+}
+
 .podesavanja-status[data-state="error"],
-.podesavanja-provera[data-state="error"] { color: #bd2525; }
+.podesavanja-provera[data-state="error"] {
+    color: #9e1b1b;
+}
+
 .podesavanja-status[data-state="checking"],
-.podesavanja-provera[data-state="checking"] { color: #7b6b22; }
+.podesavanja-provera[data-state="checking"] {
+    color: #6b5b10;
+}
+
 .podesavanja-podnaslov {
-  margin-top: 24px !important;
-  padding-top: 15px;
-  border-top: 1px dashed #b8d3e7;
+    margin-top: 8px !important;
+    padding-top: 6px;
+    border-top: 1px dashed #8eb8d9;
 }
-@media (max-width: 560px) {
-  .podesavanja-main { padding: 15px 14px 20px; }
-  .podesavanja-avatar-red { align-items: flex-start; }
-  #avatar-preview { width: 76px; height: 76px; }
-}
+Будите опрезни када користите кôд.
