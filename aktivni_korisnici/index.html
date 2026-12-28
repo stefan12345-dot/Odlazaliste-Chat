@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aktivni korisnici - Odlutalište Chat</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/aktivni_korisnici/aktivni.css">
+  <link rel="icon" href="https://img.glittergfx.com/pixel/love/7Gba-heart-with-wings.gif">
+</head>
+<body>
+  <div class="marquee">
+    <div class="marquee-content">
+      <img src="https://img.glittergfx.com/gifs/cartoons/1TAq-kitty-marie.gif" alt="">
+      <span>Ko je trenutno tu? Pogledaj ko je svratio na Odlutalište!</span>
+      <img src="https://img.glittergfx.com/gifs/love/WbT-awesome-rainbow-scribbly-heart.gif" alt="">
+    </div>
+  </div>
+
+  <header>
+    <div class="logo">
+      <a href="/"><img src="https://www.gigaglitters.com/g/0dwfq44fdqy.gif" width="458" height="82" alt="Odlutalište chat glitter"></a>
+    </div>
+    <div class="smajli">
+      <img src="https://img.glittergfx.com/gifs/cute/1uBX-smile.gif" alt="Zdravo">
+    </div>
+  </header>
+
+  <nav>
+    <a href="/">Početna</a>
+    <a href="/javne_sobe/">Sobe</a>
+    <a href="/javan_blog/">Blog</a>
+    <a href="/aktivni_korisnici/">Aktivni korisnici</a>
+    <a href="/moje_poruke/">Moje poruke</a>
+    <a href="/pravila/">Pravila bontona</a>
+    <a href="/prijavi_se/">Prijavi se</a>
+    <a href="/registruj_se/">Registruj se</a>
+  </nav>
+
+  <main class="aktivni-main">
+    <div class="aktivni-heading">
+      <div>
+        <h1>Aktivni korisnici</h1>
+        <p>Članovi koji su trenutno na Odlutalištu. Klikni na profil da započneš privatno ćaskanje.</p>
+      </div>
+      <span class="aktivni-count" id="aktivni-count">Učitavanje...</span>
+    </div>
+
+    <div class="aktivni-toolbar">
+      <input type="search" id="aktivni-search" placeholder="Pretraži korisnike po nadimku ili ID-u..." autocomplete="off">
+      <span id="aktivni-updated">Osvežava se automatski</span>
+    </div>
+
+    <div id="aktivni-status" class="aktivni-status">Učitavam aktivne korisnike...</div>
+    <div id="aktivni-lista" class="aktivni-lista" aria-live="polite"></div>
+  </main>
+
+  <footer class="aktivni-footer">Odlutalište Chat &copy; <span id="aktivni-year"></span></footer>
+
+  <script src="/script.js"></script>
+  <script src="/aktivni_korisnici/aktivni.js"></script>
+</body>
+</html>
