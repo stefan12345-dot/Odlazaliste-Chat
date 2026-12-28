@@ -347,7 +347,21 @@
     if (m.sadrzaj_tekst) {
       const p = document.createElement("p");
       p.className = "soba-poruka-tekst";
-      p.textContent = m.sadrzaj_tekst;
+      const stickerPattern = /\\[\\[sticker:(https:\\/\\/img\\.glittergfx\\.com\\/pixel\\/[^\\]\\s]+)\\]\\]/gi;
+      let cursor = 0;
+      let match;
+      while ((match = stickerPattern.exec(m.sadrzaj_tekst)) !== null) {
+        p.appendChild(document.createTextNode(m.sadrzaj_tekst.slice(cursor, match.index)));
+        const sticker = document.createElement("img");
+        sticker.src = match[1];
+        sticker.alt = "Pixel nalepnica";
+        sticker.loading = "lazy";
+        sticker.referrerPolicy = "no-referrer";
+        sticker.style.cssText = "display:inline-block;width:42px;height:42px;object-fit:contain;vertical-align:middle;margin:0 2px;";
+        p.appendChild(sticker);
+        cursor = match.index + match[0].length;
+      }
+      p.appendChild(document.createTextNode(m.sadrzaj_tekst.slice(cursor)));
       item.appendChild(p);
     }
     lastMessageId = Math.max(lastMessageId, Number(m.id) || 0);
@@ -544,6 +558,61 @@
     }
   });
 
+  function composerText() {
+    if (!textarea) return "";
+    const parts = [];
+    const walk = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        parts.push(node.nodeValue || "");
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches("img[data-sticker]")) {
+        const url = node.getAttribute("data-sticker") || "";
+        if (/^https:\/\/img\.glittergfx\.com\/pixel\//i.test(url)) {
+          parts.push(`[[sticker:${url}]]`);
+        }
+        return;
+      }
+      if (node.tagName === "BR") {
+        parts.push("\\n");
+        return;
+      }
+      for (const child of node.childNodes) walk(child);
+      if (node.tagName === "DIV" || node.tagName === "P") parts.push("\\n");
+    };
+    for (const child of textarea.childNodes) walk(child);
+    return parts.join("").replace(/\\n+$/, "").trim();
+  }
+
+  function insertStickerAtCursor(url) {
+    if (!textarea) return;
+    textarea.focus();
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "Pixel nalepnica";
+    img.dataset.sticker = url;
+    img.contentEditable = "false";
+    img.draggable = false;
+    img.style.cssText = "display:inline-block;width:34px;height:34px;object-fit:contain;vertical-align:middle;margin:0 2px;";
+    const selection = window.getSelection();
+    let range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (!range || !textarea.contains(range.commonAncestorContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(textarea);
+      range.collapse(false);
+    }
+    range.deleteContents();
+    range.insertNode(img);
+    const spacer = document.createTextNode("\\u00a0");
+    img.after(spacer);
+    range = document.createRange();
+    range.setStartAfter(spacer);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
   // Prilog se prvo priprema, a šalje tek zajedno sa porukom.
   let pendingAttachment = null;
   const attachmentPreview = document.createElement("div");
@@ -577,24 +646,22 @@
 
   function insertAtCursor(value) {
     if (!textarea) return;
-    const start = textarea.selectionStart ?? textarea.value.length;
-    const end = textarea.selectionEnd ?? start;
-    textarea.setRangeText(value, start, end, "end");
     textarea.focus();
+    document.execCommand("insertText", false, value);
   }
 
 
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const tekst = textarea.value.trim();
+    const tekst = composerText();
     if (!tekst && !pendingAttachment) return;
     const payload = pendingAttachment
       ? { vrsta: pendingAttachment.kind, media_url: pendingAttachment.url, sadrzaj_tekst: tekst }
       : { vrsta: "tekst", sadrzaj_tekst: tekst };
     const sent = await sendRoomMessage(payload);
     if (sent) {
-      textarea.value = "";
+      textarea.replaceChildren();
       clearPendingAttachment();
     }
   });
@@ -608,7 +675,7 @@
     if (!btn) return;
     const stickerUrl = String(btn.dataset.sticker || "");
     if (!/^https:\/\//i.test(stickerUrl)) return;
-    setPendingAttachment(stickerUrl, "nalepnica", "Pixel nalepnica");
+    insertStickerAtCursor(stickerUrl);
     stickerTray.hidden = true;
   });
 
