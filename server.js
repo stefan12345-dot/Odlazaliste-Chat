@@ -520,8 +520,7 @@ async function initDb() {
       suspendovan_do TEXT,
       opomene INTEGER NOT NULL DEFAULT 0,
       kreirano_at TEXT NOT NULL DEFAULT (datetime('now')),
-      poslednja_prijava TEXT,
-      poslednja_aktivnost_at TEXT
+      poslednja_prijava TEXT
     )
   `);
 
@@ -529,12 +528,6 @@ async function initDb() {
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN suspendovan_do TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN opomene INTEGER NOT NULL DEFAULT 0"); } catch {}
 
-  // Pouzdana migracija kolone za aktivnost: ne gutamo grešku ALTER-a ako kolona nedostaje.
-  const korisniciKolone = await turso.execute("PRAGMA table_info(korisnici)");
-  const imaKolonuAktivnost = korisniciKolone.rows.some((kolona) => kolona.name === "poslednja_aktivnost_at");
-  if (!imaKolonuAktivnost) {
-    await turso.execute("ALTER TABLE korisnici ADD COLUMN poslednja_aktivnost_at TEXT");
-  }
 
   await turso.execute(`
     CREATE TABLE IF NOT EXISTS razgovori (
@@ -707,7 +700,6 @@ const PAGE_ROUTES = [
   ["/", "index.html"],
   ["/javne_sobe/", "javne_sobe/index.html"],
   ["/javan_blog/", "javan_blog/index.html"],
-  ["/aktivni_korisnici/", "aktivni_korisnici/index.html"],
   ["/pravila/", "pravila/index.html"],
   ["/prijavi_se/", "prijavi_se/index.html"],
   ["/registruj_se/", "registruj_se/index.html"],
@@ -781,7 +773,7 @@ app.post("/api/login", async (req, res) => {
     }
     if (!verifyPassword(sifra, user.sifra_hash)) return res.status(401).json({ ok: false, error: "Pogrešan nadimak ili šifra." });
 
-    await turso.execute({ sql: "UPDATE korisnici SET poslednja_prijava = datetime('now'), poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [user.id] });
+    await turso.execute({ sql: "UPDATE korisnici SET poslednja_prijava = datetime('now') WHERE id = ?", args: [user.id] });
     setSessionCookie(req, res, user.id);
     return res.json({
       ok: true,
@@ -796,7 +788,6 @@ app.post("/api/login", async (req, res) => {
 app.get("/api/me", async (req, res) => {
   try {
     const user = await getSessionUser(req);
-    if (user) await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [user.id] });
     return res.json({ ok: true, user: user || null });
   } catch (err) {
     console.error("Me error:", err);
@@ -805,35 +796,6 @@ app.get("/api/me", async (req, res) => {
 });
 
 
-app.post("/api/aktivnost", async (req, res) => {
-  try {
-    const me = await getSessionUser(req);
-    if (!me) return res.json({ ok: true, active: false });
-    await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [me.id] });
-    return res.json({ ok: true, active: true });
-  } catch (err) {
-    console.error("Activity heartbeat error:", err);
-    return res.status(500).json({ ok: false });
-  }
-});
-
-app.get("/api/aktivni-korisnici", async (req, res) => {
-  try {
-    const me = await getSessionUser(req);
-    if (me) await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [me.id] });
-    const rows = await turso.execute({
-      sql: "SELECT id, ime, nadimak, avatar_url, uloga, poslednja_aktivnost_at FROM korisnici WHERE aktivan = 1 AND (poslednja_aktivnost_at >= datetime('now', '-90 seconds') OR id IN (SELECT DISTINCT korisnik_id FROM soba_prisustvo WHERE vidjen_at >= datetime('now', '-90 seconds'))) ORDER BY CASE uloga WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, lower(nadimak) ASC"
-    });
-    return res.json({ ok: true, moj_id: me ? me.id : null, korisnici: rows.rows.map(k => ({
-      id: Number(k.id), ime: k.ime, nadimak: k.nadimak,
-      avatar: k.avatar_url || DEFAULT_AVATAR, uloga: k.uloga,
-      poslednja_aktivnost_at: k.poslednja_aktivnost_at
-    })) });
-  } catch (err) {
-    console.error("Active users error:", err);
-    return res.status(500).json({ ok: false, error: "Ne mogu da učitam aktivne korisnike." });
-  }
-});
 
 app.get("/api/razgovori", async (req, res) => {
   try {
