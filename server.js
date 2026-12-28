@@ -315,7 +315,7 @@ async function buildInboxInitialState(userId) {
         SELECT p.id, p.posiljalac_id, p.primalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.procitano, p.poslato_at, k.avatar_url AS posiljalac_avatar
         FROM privatne_poruke p JOIN korisnici k ON k.id = p.posiljalac_id
         WHERE p.razgovor_id = ?
-        ORDER BY id ASC
+        ORDER BY p.id ASC
       `,
       args: [razgovorId],
     });
