@@ -831,6 +831,16 @@ for (const [route, relFile] of PAGE_ROUTES) {
   });
 }
 
+app.get("/javne_sobe/nova_privatna_soba/", (req, res) =>
+  res.sendFile(path.join(__dirname, "javne_sobe", "nova_privatna_soba", "index.html"))
+);
+app.get("/javne_sobe/privatne_sobe/", (req, res) =>
+  res.sendFile(path.join(__dirname, "javne_sobe", "privatne_sobe", "index.html"))
+);
+app.get("/javne_sobe/privatne_sobe/pridruzi_se/", (req, res) =>
+  res.sendFile(path.join(__dirname, "javne_sobe", "privatne_sobe", "pridruzi_se", "index.html"))
+);
+
 app.get("/sobe/:slug/", renderRoomPage);
 app.get("/javne_sobe/:slug/", renderRoomPage);
 
