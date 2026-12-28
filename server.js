@@ -1333,11 +1333,13 @@ app.put("/api/podesavanja", async (req, res) => {
     const ime = String(req.body.ime || "").trim().replace(/\\s+/g, " ");
     const nadimak = String(req.body.nadimak || "").trim();
     const korisnickiId = String(req.body.korisnicki_id || "").trim();
+    const datumRodjenja = String(req.body.datum_rodjenja || "").trim();
     const trenutnaSifra = String(req.body.trenutna_sifra || "");
     const novaSifra = String(req.body.nova_sifra || "");
     if (!ime || ime.length > 60) return res.status(400).json({ ok: false, error: "Ime mora imati 1–60 karaktera." });
     if (nadimak.length < 2 || nadimak.length > 30) return res.status(400).json({ ok: false, error: "Nadimak mora imati 2–30 karaktera." });
     if (!/^\\d{4,12}$/.test(korisnickiId)) return res.status(400).json({ ok: false, error: "Korisnički ID mora imati 4–12 cifara." });
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datumRodjenja) || new Date(`${datumRodjenja}T00:00:00Z`).toISOString().slice(0, 10) !== datumRodjenja) return res.status(400).json({ ok: false, error: "Unesi ispravan datum rođenja." });
     if (!trenutnaSifra) return res.status(400).json({ ok: false, error: "Unesi trenutnu šifru da potvrdiš izmene." });
     if (novaSifra && novaSifra.length < 6) return res.status(400).json({ ok: false, error: "Nova šifra mora imati najmanje 6 karaktera." });
     const current = await turso.execute({ sql: "SELECT sifra_hash FROM korisnici WHERE id = ? LIMIT 1", args: [me.id] });
@@ -1354,13 +1356,13 @@ app.put("/api/podesavanja", async (req, res) => {
     }
     if (novaSifra) {
       await turso.execute({
-        sql: "UPDATE korisnici SET ime = ?, nadimak = ?, korisnicki_id = ?, sifra_hash = ? WHERE id = ?",
-        args: [ime, nadimak, korisnickiId, hashPassword(novaSifra), me.id],
+        sql: "UPDATE korisnici SET ime = ?, nadimak = ?, korisnicki_id = ?, datum_rodjenja = ?, sifra_hash = ? WHERE id = ?",
+        args: [ime, nadimak, korisnickiId, datumRodjenja, hashPassword(novaSifra), me.id],
       });
     } else {
       await turso.execute({
-        sql: "UPDATE korisnici SET ime = ?, nadimak = ?, korisnicki_id = ? WHERE id = ?",
-        args: [ime, nadimak, korisnickiId, me.id],
+        sql: "UPDATE korisnici SET ime = ?, nadimak = ?, korisnicki_id = ?, datum_rodjenja = ? WHERE id = ?",
+        args: [ime, nadimak, korisnickiId, datumRodjenja, me.id],
       });
     }
     return res.json({ ok: true, user: { id: me.id, ime, nadimak, korisnicki_id: korisnickiId, avatar: me.avatar } });
