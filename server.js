@@ -752,7 +752,7 @@ async function renderRoomPage(req, res, next) {
       if (!allowed) return res.redirect(302, "/javne_sobe/privatne_sobe/pridruzi_se/");
     }
 
-    const fullPath = path.join(__dirname, "sobe", "index.html");
+    const fullPath = path.join(__dirname, "javne_sobe", "glavna", "index.html");
     const [rawHtml, resolvedUser] = await Promise.all([
       fs.readFile(fullPath, "utf8"),
       Promise.resolve(sessionUser),
