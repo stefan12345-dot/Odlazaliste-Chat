@@ -83,11 +83,14 @@
             </div>
 
             <form class="soba-composer" id="soba-form">
-                <textarea
+                <div
                     id="soba-textarea"
-                    rows="3"
-                    placeholder="Napiši opširniju poruku u sobi (Enter šalje, Shift+Enter novi red)..."
-                ></textarea>
+                    class="soba-message-editor"
+                    contenteditable="true"
+                    role="textbox"
+                    aria-multiline="true"
+                    data-placeholder="Napiši poruku u sobi (Enter šalje, Shift+Enter novi red)..."
+                ></div>
                 <div class="soba-composer-actions">
                     <div class="soba-media-btns">
                         <button type="button" class="viber-tool-btn" id="soba-sticker-btn" title="Nalepnice">
