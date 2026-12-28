@@ -33,7 +33,7 @@
   let chatListPollTimer = null;
   let privatePollBusy = false;
   let myAvatar = FALLBACK_AVATAR;
-  fetch("/api/me", { credentials: "same-origin", cache: "no-store" }).then(r => r.json()).then(d => { if (d.user?.avatar) myAvatar = d.user.avatar; }).catch(() => {});
+  fetch("/api/me", { credentials: "same-origin", cache: "no-store" }).then(r => r.json()).then(d => { if (d.user?.avatar) { myAvatar = d.user.avatar; document.querySelectorAll(".viber-msg.outgoing .viber-message-avatar").forEach(img => { img.src = myAvatar; }); } }).catch(() => {});
 
   function syncComposerState() {
     const enabled = Boolean(activePeer);
