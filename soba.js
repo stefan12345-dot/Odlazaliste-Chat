@@ -37,6 +37,8 @@
   let audioChunks = [];
   let lastMessageId = 0;
   let pollBusy = false;
+  let kickedOut = false;
+  let pollTimer = null;
 
   kickBtn?.addEventListener("click", async () => {
     if (!selectedUser || kickBtn.disabled) return;
@@ -425,6 +427,19 @@
     pollBusy = true;
     try {
       const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke?after=${lastMessageId}&touch=1`, { credentials: "same-origin", cache: "no-store" });
+      if (res.status === 403) {
+        const blocked = await res.json().catch(() => ({}));
+        if (blocked.code === "IZBACEN_IZ_SOBE" && !kickedOut) {
+          kickedOut = true;
+          if (pollTimer) clearInterval(pollTimer);
+          if (form) {
+            for (const control of form.querySelectorAll("button, input, textarea")) control.disabled = true;
+          }
+          alert("Izbačen si iz ove sobe. Bićeš vraćen na spisak soba.");
+          window.location.replace("/javne_sobe/");
+        }
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (!data?.ok) return;
@@ -528,8 +543,7 @@
     imageInput.value = "";
   });
 
-  const pollTimer = setInterval(pollNewMessages, 2500);
-  const heartbeatTimer = setInterval(pollNewMessages, 20000);
+  pollTimer = setInterval(pollNewMessages, 1000);
 
   function leaveRoom() {
     const url = `/api/sobe/${encodeURIComponent(slug)}/napusti`;
@@ -541,8 +555,7 @@
   }
 
   window.addEventListener("pagehide", () => {
-    clearInterval(heartbeatTimer);
-    clearInterval(pollTimer);
+    if (pollTimer) clearInterval(pollTimer);
     leaveRoom();
   });
 
