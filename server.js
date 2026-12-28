@@ -1025,6 +1025,45 @@ app.post("/api/mod/sobe/:slug/izbaci/:userId", async (req, res) => {
   }
 });
 
+app.post("/api/mod/sobe/:slug/izbaci-gosta/:guestId", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen." });
+
+    const slug = sanitizeSlug(req.params.slug);
+    const guestId = String(req.params.guestId || "").trim();
+    if (!slug) return res.status(400).json({ ok: false, error: "Neispravna soba." });
+    if (!guestId || guestId.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(guestId)) {
+      return res.status(400).json({ ok: false, error: "Neispravan gost." });
+    }
+
+    if (me.uloga !== "admin") {
+      if (me.uloga !== "moderator") {
+        return res.status(403).json({ ok: false, error: "Nemaš dozvolu za izbacivanje članova." });
+      }
+      const assignment = await turso.execute({
+        sql: "SELECT 1 FROM soba_moderatori WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+        args: [slug, me.id],
+      });
+      if (!assignment.rows.length) {
+        return res.status(403).json({ ok: false, error: "Možeš izbacivati članove samo iz svoje sobe." });
+      }
+    }
+
+    const removed = await turso.execute({
+      sql: "DELETE FROM soba_gosti_prisustvo WHERE soba_slug = ? AND guest_id = ? RETURNING guest_id",
+      args: [slug, guestId],
+    });
+    if (!removed.rows.length) {
+      return res.status(404).json({ ok: false, error: "Gost više nije u ovoj sobi." });
+    }
+    return res.json({ ok: true, guest_id: guestId, soba_slug: slug });
+  } catch (err) {
+    console.error("Kick guest error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
 app.post("/api/prijave", async (req, res) => {
   try {
     const me = await getSessionUser(req);
