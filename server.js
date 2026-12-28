@@ -560,7 +560,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
   return {
     ok: true,
     me: me ? { id: me.id, uloga: me.uloga, nadimak: me.nadimak, can_moderate: await canModerateRoom(me, slug) } : null,
-    guest: guest ? { nadimak: guest.nadimak } : null,
+    guest: guest ? { guest_id: guest.guestId, nadimak: guest.nadimak } : null,
     soba: sobaRes.rows[0],
     poruke: msgs.rows.reverse().map((m) => ({
       id: Number(m.id),
