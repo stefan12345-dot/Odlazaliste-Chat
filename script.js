@@ -3,6 +3,27 @@
     const nav = document.querySelector("nav");
     if (!nav) return;
 
+    // Označi trenutnu stranicu istim utisnutim efektom kao na Zahtevima za prijavu.
+    const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+    const navLinks = [...nav.querySelectorAll("a[href]")];
+    let activeLink = null;
+    let activeLength = -1;
+    for (const link of navLinks) {
+      try {
+        const url = new URL(link.href, window.location.origin);
+        const linkPath = url.pathname.replace(/\/+$/, "") || "/";
+        const matches = linkPath === "/"
+          ? currentPath === "/"
+          : currentPath === linkPath || currentPath.startsWith(linkPath + "/");
+        if (matches && linkPath.length > activeLength) {
+          activeLink = link;
+          activeLength = linkPath.length;
+        }
+      } catch {}
+      link.classList.remove("active");
+    }
+    activeLink?.classList.add("active");
+
     const FALLBACK_AVATAR =
       "https://img.magnific.com/free-vector/user-blue-gradient_78370-4692.jpg?semt=ais_hybrid&w=740&q=80";
 
