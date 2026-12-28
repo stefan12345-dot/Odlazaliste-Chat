@@ -518,6 +518,18 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
     }),
   ]);
 
+  if (me && msgs.rows.length) {
+    const lastReadId = Math.max(...msgs.rows.map((m) => Number(m.id) || 0));
+    await turso.execute({
+      sql: `INSERT INTO soba_poruke_procitano (soba_slug, korisnik_id, last_message_id)
+            VALUES (?, ?, ?)
+            ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET
+              last_message_id = MAX(last_message_id, excluded.last_message_id),
+              updated_at = datetime('now')`,
+      args: [slug, me.id, lastReadId],
+    });
+  }
+
   const clanovi = [
     ...clanoviRows.rows.map((c) => ({
       id: Number(c.id),
@@ -676,6 +688,16 @@ async function initDb() {
       sadrzaj_tekst TEXT,
       media_url TEXT,
       poslato_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_poruke_procitano (
+      soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
+      korisnik_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      last_message_id INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (soba_slug, korisnik_id)
     )
   `);
 
@@ -913,6 +935,75 @@ app.get("/api/me", async (req, res) => {
   } catch (err) {
     console.error("Me error:", err);
     return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.get("/api/obavestenja", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+
+    // Prilikom prvog korišćenja postavi početno stanje na poslednju postojeću poruku,
+    // kako stare poruke ne bi izgledale kao nove notifikacije.
+    await turso.execute({
+      sql: `INSERT OR IGNORE INTO soba_poruke_procitano (soba_slug, korisnik_id, last_message_id)
+            SELECT s.slug, ?, COALESCE((SELECT MAX(p.id) FROM soba_poruke p WHERE p.soba_slug = s.slug), 0)
+            FROM sobe s
+            WHERE s.aktivan = 1
+              AND (
+                NOT EXISTS (SELECT 1 FROM privatne_sobe ps WHERE ps.slug = s.slug)
+                OR EXISTS (
+                  SELECT 1 FROM privatne_sobe_clanovi pc
+                  WHERE pc.soba_slug = s.slug AND pc.korisnik_id = ?
+                )
+              )`,
+      args: [me.id, me.id],
+    });
+
+    const [privateRows, roomRows, reportRows] = await Promise.all([
+      turso.execute({
+        sql: "SELECT COUNT(*) AS total FROM privatne_poruke WHERE primalac_id = ? AND procitano = 0",
+        args: [me.id],
+      }),
+      turso.execute({
+        sql: `SELECT COUNT(*) AS total
+              FROM soba_poruke p
+              JOIN sobe s ON s.slug = p.soba_slug AND s.aktivan = 1
+              LEFT JOIN soba_poruke_procitano sp
+                ON sp.soba_slug = p.soba_slug AND sp.korisnik_id = ?
+              WHERE p.posiljalac_id != ?
+                AND p.id > COALESCE(sp.last_message_id, 0)
+                AND (
+                  NOT EXISTS (SELECT 1 FROM privatne_sobe ps WHERE ps.slug = p.soba_slug)
+                  OR EXISTS (
+                    SELECT 1 FROM privatne_sobe_clanovi pc
+                    WHERE pc.soba_slug = p.soba_slug AND pc.korisnik_id = ?
+                  )
+                )`,
+        args: [me.id, me.id, me.id],
+      }),
+      ["admin", "moderator"].includes(me.uloga)
+        ? (me.uloga === "admin"
+            ? turso.execute({ sql: "SELECT COUNT(*) AS total FROM prijave WHERE status = 'otvorena'", args: [] })
+            : turso.execute({
+                sql: `SELECT COUNT(*) AS total
+                      FROM prijave pr
+                      JOIN soba_moderatori sm ON sm.soba_slug = pr.soba_slug
+                      WHERE sm.korisnik_id = ? AND pr.status = 'otvorena'`,
+                args: [me.id],
+              }))
+        : Promise.resolve({ rows: [{ total: 0 }] }),
+    ]);
+
+    return res.json({
+      ok: true,
+      privatne_poruke: Number(privateRows.rows[0]?.total || 0),
+      sobe: Number(roomRows.rows[0]?.total || 0),
+      zahtevi: Number(reportRows.rows[0]?.total || 0),
+    });
+  } catch (err) {
+    console.error("Notifications error:", err);
+    return res.status(500).json({ ok: false, error: "Ne mogu da učitam obaveštenja." });
   }
 });
 
@@ -1260,6 +1351,18 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
         presenceTask,
       ]);
       if (!room.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+
+      if (me && rows.rows.length) {
+        const lastReadId = Math.max(...rows.rows.map((m) => Number(m.id) || 0));
+        await turso.execute({
+          sql: `INSERT INTO soba_poruke_procitano (soba_slug, korisnik_id, last_message_id)
+                VALUES (?, ?, ?)
+                ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET
+                  last_message_id = MAX(last_message_id, excluded.last_message_id),
+                  updated_at = datetime('now')`,
+          args: [slug, me.id, lastReadId],
+        });
+      }
 
       return res.json({
         ok: true,
