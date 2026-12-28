@@ -386,6 +386,13 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
   const me = preloadedUser !== undefined ? preloadedUser : await getSessionUser(req);
   let guest = null;
 
+  if (me) {
+    await turso.execute({ sql: "DELETE FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ?", args: [slug, me.id] });
+  } else {
+    guest = getOrCreateGuest(req, res);
+    await turso.execute({ sql: "DELETE FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ?", args: [slug, guest.guestId] });
+  }
+
   const presencePromise = me
     ? turso.execute({
         sql: `
@@ -608,6 +615,24 @@ async function initDb() {
       guest_id TEXT NOT NULL,
       nadimak TEXT NOT NULL,
       vidjen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (soba_slug, guest_id)
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_izbaceni_korisnici (
+      soba_slug TEXT NOT NULL,
+      korisnik_id INTEGER NOT NULL,
+      izbacen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (soba_slug, korisnik_id)
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_izbaceni_gosti (
+      soba_slug TEXT NOT NULL,
+      guest_id TEXT NOT NULL,
+      izbacen_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (soba_slug, guest_id)
     )
   `);
@@ -930,6 +955,29 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
       // Jedna provera sesije po zahtevu; prisustvo, poruke i članovi se učitavaju paralelno.
       const me = await getSessionUser(req);
       let guest = null;
+
+      if (me) {
+        const kicked = await turso.execute({
+          sql: "SELECT 1 FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+          args: [slug, me.id],
+        });
+        if (kicked.rows.length) {
+          return res.status(403).json({ ok: false, code: "IZBACEN_IZ_SOBE", error: "Izbačen si iz ove sobe." });
+        }
+      } else {
+        const cookies = parseCookies(req);
+        guest = verifySession(cookies[GUEST_COOKIE_NAME]);
+        if (guest?.gid) {
+          const kicked = await turso.execute({
+            sql: "SELECT 1 FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ? LIMIT 1",
+            args: [slug, String(guest.gid)],
+          });
+          if (kicked.rows.length) {
+            return res.status(403).json({ ok: false, code: "IZBACEN_IZ_SOBE", error: "Izbačen si iz ove sobe." });
+          }
+        }
+      }
+
       let presenceTask = Promise.resolve();
 
       if (req.query.touch === "1") {
@@ -1137,6 +1185,10 @@ app.post("/api/mod/sobe/:slug/izbaci/:userId", async (req, res) => {
     if (!removed.rows.length) {
       return res.status(404).json({ ok: false, error: "Korisnik više nije u ovoj sobi." });
     }
+    await turso.execute({
+      sql: "INSERT INTO soba_izbaceni_korisnici (soba_slug, korisnik_id, izbacen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET izbacen_at = datetime('now')",
+      args: [slug, targetId],
+    });
     return res.json({ ok: true, user_id: targetId, soba_slug: slug });
   } catch (err) {
     console.error("Kick error:", err);
@@ -1176,6 +1228,10 @@ app.post("/api/mod/sobe/:slug/izbaci-gosta/:guestId", async (req, res) => {
     if (!removed.rows.length) {
       return res.status(404).json({ ok: false, error: "Gost više nije u ovoj sobi." });
     }
+    await turso.execute({
+      sql: "INSERT INTO soba_izbaceni_gosti (soba_slug, guest_id, izbacen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET izbacen_at = datetime('now')",
+      args: [slug, guestId],
+    });
     return res.json({ ok: true, guest_id: guestId, soba_slug: slug });
   } catch (err) {
     console.error("Kick guest error:", err);
