@@ -59,6 +59,8 @@
         return;
       }
 
+      // Prijavljeni korisnici ne koriste gostujući ulaz u nasumičnu sobu.
+      document.querySelector(".main-section")?.setAttribute("hidden", "");
       document.querySelector(".brze-sobe")?.removeAttribute("hidden");
 
       const prijavaLink = nav.querySelector('a[href="/prijavi_se/"]');
