@@ -18,6 +18,9 @@
   const stickerTray = document.getElementById("soba-sticker-tray");
   const recordBtn = document.getElementById("soba-record-btn");
   const videoInput = document.getElementById("soba-video-input");
+  const imageInput = document.getElementById("soba-image-input");
+  const imageBtn = document.getElementById("soba-image-btn");
+  const videoBtn = document.getElementById("soba-video-btn");
 
   const modalEl = document.getElementById("korisnik-modal");
   const kmClose = document.getElementById("km-close");
@@ -577,6 +580,23 @@
     recordBtn.classList.add("recording");
   });
 
+  imageBtn?.addEventListener("click", () => imageInput?.click());
+  videoBtn?.addEventListener("click", () => videoInput?.click());
+
+  imageInput?.addEventListener("change", async () => {
+    const file = imageInput.files?.[0];
+    if (!file) return;
+    const url = await uploadMedia(file, file.name || `soba-slika-${Date.now()}`);
+    if (url) {
+      const tekst = textarea?.value.trim() || "";
+      if (textarea) textarea.value = "";
+      await sendRoomMessage({ vrsta: "tekst", media_url: url, sadrzaj_tekst: tekst });
+    } else {
+      alert("Slika nije poslata. Pokušaj ponovo.");
+    }
+    imageInput.value = "";
+  });
+
   videoInput?.addEventListener("change", async () => {
     const file = videoInput.files?.[0];
     if (!file) return;
@@ -585,27 +605,10 @@
       const tekst = textarea?.value.trim() || "";
       if (textarea) textarea.value = "";
       await sendRoomMessage({ vrsta: "video", media_url: url, sadrzaj_tekst: tekst });
+    } else {
+      alert("Video nije poslat. Pokušaj ponovo.");
     }
     videoInput.value = "";
-  });
-
-  const imageInput = document.createElement("input");
-  imageInput.type = "file"; imageInput.accept = "image/jpeg,image/png,image/gif,image/webp"; imageInput.hidden = true;
-  document.body.appendChild(imageInput);
-  const imageBtn = document.createElement("button");
-  imageBtn.type = "button"; imageBtn.textContent = "Slika"; imageBtn.title = "Pošalji sliku";
-  imageBtn.className = "soba-media-btn";
-  videoInput?.parentElement?.insertBefore(imageBtn, videoInput);
-  imageBtn.addEventListener("click", () => imageInput.click());
-  imageInput.addEventListener("change", async () => {
-    const file = imageInput.files?.[0]; if (!file) return;
-    const url = await uploadMedia(file, file.name);
-    if (url) {
-      const tekst = textarea?.value.trim() || "";
-      if (textarea) textarea.value = "";
-      await sendRoomMessage({ vrsta: "tekst", media_url: url, sadrzaj_tekst: tekst });
-    }
-    imageInput.value = "";
   });
 
   pollTimer = setInterval(pollNewMessages, 1000);
