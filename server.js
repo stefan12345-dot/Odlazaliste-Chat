@@ -173,7 +173,7 @@ async function getSessionUser(req) {
 
   const found = await turso.execute({
     sql: `
-      SELECT id, ime, nadimak, uloga, aktivan, avatar_url, suspendovan_do, opomene
+      SELECT id, ime, nadimak, korisnicki_id, uloga, aktivan, avatar_url, suspendovan_do, opomene
       FROM korisnici
       WHERE id = ?
       LIMIT 1
@@ -189,6 +189,7 @@ async function getSessionUser(req) {
     id: Number(u.id),
     ime: u.ime,
     nadimak: u.nadimak,
+    korisnicki_id: u.korisnicki_id || String(u.id),
     uloga: u.uloga,
     avatar: u.avatar_url || DEFAULT_AVATAR,
     suspendovan_do: u.suspendovan_do || null,
@@ -590,6 +591,7 @@ async function initDb() {
       datum_rodjenja TEXT NOT NULL,
       sifra_hash TEXT NOT NULL,
       avatar_url TEXT,
+      korisnicki_id TEXT,
       uloga TEXT NOT NULL DEFAULT 'korisnik' CHECK (uloga IN ('korisnik', 'moderator', 'admin')),
       aktivan INTEGER NOT NULL DEFAULT 1,
       suspendovan_do TEXT,
@@ -600,6 +602,9 @@ async function initDb() {
   `);
 
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN avatar_url TEXT"); } catch {}
+  try { await turso.execute("ALTER TABLE korisnici ADD COLUMN korisnicki_id TEXT"); } catch {}
+  await turso.execute("UPDATE korisnici SET korisnicki_id = CAST(id AS TEXT) WHERE korisnicki_id IS NULL OR korisnicki_id = ''");
+  await turso.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_korisnici_korisnicki_id ON korisnici(korisnicki_id)");
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN suspendovan_do TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN opomene INTEGER NOT NULL DEFAULT 0"); } catch {}
 
@@ -890,6 +895,7 @@ app.post("/api/register", async (req, res) => {
       args: [ime, nadimak, datumRodjenja, hashPassword(sifra), DEFAULT_AVATAR],
     });
     const newId = Number(inserted.lastInsertRowid);
+    await turso.execute({ sql: "UPDATE korisnici SET korisnicki_id = CAST(id AS TEXT) WHERE id = ?", args: [newId] });
     setSessionCookie(req, res, newId);
     return res.status(201).json({ ok: true, id: newId, nadimak });
   } catch (err) {
@@ -907,9 +913,9 @@ app.post("/api/login", async (req, res) => {
     const isNumericId = /^\d+$/.test(nadimak);
     const found = await turso.execute({
       sql: isNumericId
-        ? "SELECT id, ime, nadimak, sifra_hash, uloga, aktivan, avatar_url, suspendovan_do FROM korisnici WHERE id = ? LIMIT 1"
+        ? "SELECT id, ime, nadimak, korisnicki_id, sifra_hash, uloga, aktivan, avatar_url, suspendovan_do FROM korisnici WHERE korisnicki_id = ? OR id = ? ORDER BY CASE WHEN korisnicki_id = ? THEN 0 ELSE 1 END LIMIT 1"
         : "SELECT id, ime, nadimak, sifra_hash, uloga, aktivan, avatar_url, suspendovan_do FROM korisnici WHERE lower(nadimak) = lower(?) LIMIT 1",
-      args: [isNumericId ? Number(nadimak) : nadimak],
+      args: isNumericId ? [nadimak, Number(nadimak), nadimak] : [nadimak],
     });
     if (found.rows.length === 0) return res.status(401).json({ ok: false, error: "Pogrešan nadimak ili šifra." });
 
@@ -924,7 +930,7 @@ app.post("/api/login", async (req, res) => {
     setSessionCookie(req, res, user.id);
     return res.json({
       ok: true,
-      user: { id: Number(user.id), ime: user.ime, nadimak: user.nadimak, uloga: user.uloga, avatar: user.avatar_url || DEFAULT_AVATAR },
+      user: { id: Number(user.id), korisnicki_id: user.korisnicki_id || String(user.id), ime: user.ime, nadimak: user.nadimak, uloga: user.uloga, avatar: user.avatar_url || DEFAULT_AVATAR },
     });
   } catch (err) {
     console.error("Login error:", err);
@@ -1018,11 +1024,11 @@ app.get("/api/razgovori", async (req, res) => {
     const me = await getSessionUser(req);
     if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
     const rows = await turso.execute({
-      sql: "SELECT r.id AS razgovor_id, CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END AS peer_id, k.nadimak, k.avatar_url, (SELECT p.vrsta || ':' || COALESCE(p.sadrzaj_tekst, '') FROM privatne_poruke p WHERE p.razgovor_id = r.id ORDER BY p.id DESC LIMIT 1) AS poslednja_raw, r.poslednja_poruka_at FROM razgovori r JOIN korisnici k ON k.id = CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END WHERE r.korisnik_1_id = ? OR r.korisnik_2_id = ? ORDER BY COALESCE(r.poslednja_poruka_at, r.kreirano_at) DESC, r.id DESC",
+      sql: "SELECT r.id AS razgovor_id, CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END AS peer_id, k.nadimak, k.korisnicki_id, k.avatar_url, (SELECT p.vrsta || ':' || COALESCE(p.sadrzaj_tekst, '') FROM privatne_poruke p WHERE p.razgovor_id = r.id ORDER BY p.id DESC LIMIT 1) AS poslednja_raw, r.poslednja_poruka_at FROM razgovori r JOIN korisnici k ON k.id = CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END WHERE r.korisnik_1_id = ? OR r.korisnik_2_id = ? ORDER BY COALESCE(r.poslednja_poruka_at, r.kreirano_at) DESC, r.id DESC",
       args: [me.id, me.id, me.id, me.id]
     });
     return res.json({ ok: true, razgovori: rows.rows.map(r => ({
-      peer_id: Number(r.peer_id), nadimak: r.nadimak,
+      peer_id: Number(r.peer_id), korisnicki_id: r.korisnicki_id || String(r.peer_id), nadimak: r.nadimak,
       avatar: r.avatar_url || DEFAULT_AVATAR,
       poslednja_raw: r.poslednja_raw || "", poslednja_poruka_at: r.poslednja_poruka_at
     })) });
@@ -1040,12 +1046,12 @@ app.get("/api/kontakti/trazi", async (req, res) => {
     if (!q) return res.status(400).json({ ok: false, error: "Unesi nadimak ili ID." });
     const numeric = /^\d+$/.test(q);
     const found = await turso.execute({
-      sql: numeric ? "SELECT id, nadimak, avatar_url FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1" : "SELECT id, nadimak, avatar_url FROM korisnici WHERE lower(nadimak) = lower(?) AND aktivan = 1 LIMIT 1",
-      args: [numeric ? Number(q) : q]
+      sql: numeric ? "SELECT id, korisnicki_id, nadimak, avatar_url FROM korisnici WHERE (korisnicki_id = ? OR id = ?) AND aktivan = 1 LIMIT 1" : "SELECT id, korisnicki_id, nadimak, avatar_url FROM korisnici WHERE lower(nadimak) = lower(?) AND aktivan = 1 LIMIT 1",
+      args: numeric ? [q, Number(q)] : [q]
     });
     if (!found.rows.length || Number(found.rows[0].id) === me.id) return res.status(404).json({ ok: false, error: "Korisnik nije pronađen." });
     const peer = found.rows[0];
-    return res.json({ ok: true, peer: { id: Number(peer.id), nadimak: peer.nadimak, avatar: peer.avatar_url || DEFAULT_AVATAR } });
+    return res.json({ ok: true, peer: { id: Number(peer.id), korisnicki_id: peer.korisnicki_id || String(peer.id), nadimak: peer.nadimak, avatar: peer.avatar_url || DEFAULT_AVATAR } });
   } catch (err) {
     console.error("Contact lookup error:", err);
     return res.status(500).json({ ok: false, error: "Greška u pretrazi." });
@@ -1070,8 +1076,8 @@ app.get("/api/poruke/:peerId", async (req, res) => {
     const result = await Promise.all([
       turso.execute({
         sql: validAfter
-          ? "SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at FROM privatne_poruke WHERE razgovor_id = ? AND id > ? ORDER BY id ASC LIMIT 100"
-          : "SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at FROM privatne_poruke WHERE razgovor_id = ? ORDER BY id DESC LIMIT 200",
+          ? "SELECT p.id, p.posiljalac_id, p.primalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.procitano, p.poslato_at, k.avatar_url AS posiljalac_avatar FROM privatne_poruke p JOIN korisnici k ON k.id = p.posiljalac_id WHERE p.razgovor_id = ? AND p.id > ? ORDER BY p.id ASC LIMIT 100"
+          : "SELECT p.id, p.posiljalac_id, p.primalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.procitano, p.poslato_at, k.avatar_url AS posiljalac_avatar FROM privatne_poruke p JOIN korisnici k ON k.id = p.posiljalac_id WHERE p.razgovor_id = ? ORDER BY p.id DESC LIMIT 200",
         args: validAfter ? [conversationId, afterId] : [conversationId]
       }),
       turso.execute({ sql: "UPDATE privatne_poruke SET procitano = 1 WHERE razgovor_id = ? AND primalac_id = ?", args: [conversationId, me.id] })
@@ -1079,7 +1085,7 @@ app.get("/api/poruke/:peerId", async (req, res) => {
     return res.json({ ok: true, meId: me.id, poruke: (validAfter ? result[0].rows : result[0].rows.reverse()).map(m => ({
       id: Number(m.id), posiljalac_id: Number(m.posiljalac_id), primalac_id: Number(m.primalac_id),
       vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst, media_url: m.media_url,
-      procitano: Number(m.procitano), poslato_at: m.poslato_at
+      procitano: Number(m.procitano), poslato_at: m.poslato_at, avatar: m.posiljalac_avatar || DEFAULT_AVATAR
     })) });
   } catch (err) {
     console.error("Private messages load error:", err);
