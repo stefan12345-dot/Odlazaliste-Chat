@@ -308,7 +308,6 @@
   }
 
   function applyRoomData(data) {
-    ensureKickButton();
     me = data.me || null;
     guest = data.guest || null;
 
