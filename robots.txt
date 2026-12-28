@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /podesavanja/
+Disallow: /moje_poruke/
+Disallow: /zahtevi-za-prijavu/
+Disallow: /javne_sobe/privatne_sobe/
+Disallow: /javne_sobe/nova_privatna_soba/
+Sitemap: https://odlutalistechat.foo.ng/sitemap.xml
