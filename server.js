@@ -977,23 +977,48 @@ app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
 app.post("/api/mod/sobe/:slug/izbaci/:userId", async (req, res) => {
   try {
     const me = await getSessionUser(req);
-    if (!me || !["admin", "moderator"].includes(me.uloga)) {
-      return res.status(403).json({ ok: false, error: "Samo admin ili moderator može da izbaci člana." });
-    }
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen." });
+
     const slug = sanitizeSlug(req.params.slug);
-    const allowed = await canModerateRoom(me, slug);
-    if (!allowed) {
-      return res.status(403).json({ ok: false, error: "Niste moderator ove sobe." });
+    if (!slug) return res.status(400).json({ ok: false, error: "Neispravna soba." });
+
+    // Admin može da izbacuje iz svih soba; moderator samo iz sobe
+    // za koju ima upis u soba_moderatori.
+    if (me.uloga !== "admin") {
+      if (me.uloga !== "moderator") {
+        return res.status(403).json({ ok: false, error: "Nemaš dozvolu za izbacivanje članova." });
+      }
+      const assignment = await turso.execute({
+        sql: "SELECT 1 FROM soba_moderatori WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+        args: [slug, me.id],
+      });
+      if (!assignment.rows.length) {
+        return res.status(403).json({ ok: false, error: "Možeš izbacivati članove samo iz svoje sobe." });
+      }
     }
+
     const targetId = Number(req.params.userId);
-    if (!Number.isInteger(targetId) || targetId <= 0 || targetId === me.id) {
+    if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === me.id) {
       return res.status(400).json({ ok: false, error: "Neispravan korisnik." });
     }
-    await turso.execute({
-      sql: "DELETE FROM soba_prisustvo WHERE soba_slug = ? AND korisnik_id = ?",
+
+    const target = await turso.execute({
+      sql: "SELECT uloga FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1",
+      args: [targetId],
+    });
+    if (!target.rows.length) return res.status(404).json({ ok: false, error: "Korisnik ne postoji." });
+    if (target.rows[0].uloga === "admin") {
+      return res.status(403).json({ ok: false, error: "Administratori se ne mogu izbacivati iz sobe." });
+    }
+
+    const removed = await turso.execute({
+      sql: "DELETE FROM soba_prisustvo WHERE soba_slug = ? AND korisnik_id = ? RETURNING korisnik_id",
       args: [slug, targetId],
     });
-    return res.json({ ok: true });
+    if (!removed.rows.length) {
+      return res.status(404).json({ ok: false, error: "Korisnik više nije u ovoj sobi." });
+    }
+    return res.json({ ok: true, user_id: targetId, soba_slug: slug });
   } catch (err) {
     console.error("Kick error:", err);
     return res.status(500).json({ ok: false, error: "Greška na serveru." });
