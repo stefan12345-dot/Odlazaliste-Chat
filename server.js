@@ -1060,7 +1060,7 @@ app.get("/api/obavestenja", async (req, res) => {
               JOIN sobe s ON s.slug = p.soba_slug AND s.aktivan = 1
               LEFT JOIN soba_poruke_procitano sp
                 ON sp.soba_slug = p.soba_slug AND sp.korisnik_id = ?
-              WHERE p.posiljalac_id != ?
+              WHERE (p.posiljalac_id IS NULL OR p.posiljalac_id != ?)
                 AND p.id > COALESCE(sp.last_message_id, 0)
                 AND (
                   NOT EXISTS (SELECT 1 FROM privatne_sobe ps WHERE ps.slug = p.soba_slug)
