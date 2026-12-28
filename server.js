@@ -268,6 +268,7 @@ async function buildInboxInitialState(userId) {
         r.poslednja_poruka_at,
         CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END AS peer_id,
         k.nadimak AS peer_nadimak,
+        k.korisnicki_id AS peer_korisnicki_id,
         k.avatar_url AS peer_avatar,
         (
           SELECT p.vrsta || ':' || COALESCE(p.sadrzaj_tekst, '')
@@ -289,6 +290,7 @@ async function buildInboxInitialState(userId) {
     id: Number(r.razgovor_id),
     peer_id: Number(r.peer_id),
     nadimak: r.peer_nadimak,
+    korisnicki_id: r.peer_korisnicki_id || String(r.peer_id),
     avatar: r.peer_avatar || DEFAULT_AVATAR,
     poslednja_raw: r.poslednja_raw || "",
     poslednja_poruka_at: r.poslednja_poruka_at,
@@ -310,9 +312,9 @@ async function buildInboxInitialState(userId) {
     const razgovorId = Number(conv.rows[0].id);
     const msgs = await turso.execute({
       sql: `
-        SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at
-        FROM privatne_poruke
-        WHERE razgovor_id = ?
+        SELECT p.id, p.posiljalac_id, p.primalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.procitano, p.poslato_at, k.avatar_url AS posiljalac_avatar
+        FROM privatne_poruke p JOIN korisnici k ON k.id = p.posiljalac_id
+        WHERE p.razgovor_id = ?
         ORDER BY id ASC
       `,
       args: [razgovorId],
@@ -332,13 +334,14 @@ async function buildInboxInitialState(userId) {
       media_url: m.media_url,
       procitano: Number(m.procitano),
       poslato_at: m.poslato_at,
+      avatar: m.posiljalac_avatar || DEFAULT_AVATAR,
     }));
   }
 
   return {
     meId: userId,
     razgovori,
-    activePeer: { id: first.peer_id, nadimak: first.nadimak, avatar: first.avatar },
+    activePeer: { id: first.peer_id, korisnicki_id: first.korisnicki_id, nadimak: first.nadimak, avatar: first.avatar },
     poruke,
   };
 }
