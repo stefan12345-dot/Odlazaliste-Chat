@@ -210,17 +210,26 @@
       deleteBtn.addEventListener("click", async () => {
         if (!confirm("Da li sigurno želiš da obrišeš ovu poruku?")) return;
         deleteBtn.disabled = true;
-        const response = await fetch(
-          `/api/sobe/${encodeURIComponent(slug)}/poruke/${encodeURIComponent(m.id)}/obrisi`,
-          { method: "POST", credentials: "same-origin" }
-        );
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || !result.ok) {
-          alert(result.error || "Poruka nije obrisana.");
-          deleteBtn.disabled = false;
-          return;
-        }
+        const nextItem = item.nextSibling;
         item.remove();
+        try {
+          const response = await fetch(
+            `/api/sobe/${encodeURIComponent(slug)}/poruke/${encodeURIComponent(m.id)}/obrisi`,
+            { method: "POST", credentials: "same-origin" }
+          );
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !result.ok) {
+            if (nextItem && nextItem.parentNode === porukeEl) porukeEl.insertBefore(item, nextItem);
+            else porukeEl.appendChild(item);
+            alert(result.error || "Poruka nije obrisana.");
+            deleteBtn.disabled = false;
+          }
+        } catch {
+          if (nextItem && nextItem.parentNode === porukeEl) porukeEl.insertBefore(item, nextItem);
+          else porukeEl.appendChild(item);
+          alert("Nema veze sa serverom. Pokušaj ponovo.");
+          deleteBtn.disabled = false;
+        }
       });
       head.appendChild(deleteBtn);
     }
@@ -352,19 +361,44 @@
   }
 
   async function sendRoomMessage(payload) {
-    const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) { alert(data.error || "Poruka nije poslata."); return false; }
-    if (data.poruka && Number(data.poruka.id) > lastMessageId) {
-      renderMessage(data.poruka);
-      porukeEl.scrollTop = porukeEl.scrollHeight;
+    const optimisticId = -Date.now();
+    const optimisticMessage = {
+      ...payload,
+      id: optimisticId,
+      posiljalac_id: me?.id,
+      nadimak: me?.nadimak || "Ja",
+      avatar: me?.avatar || FALLBACK_AVATAR,
+      uloga: me?.uloga || "korisnik",
+      poslato_at: new Date().toISOString(),
+    };
+    renderMessage(optimisticMessage);
+    porukeEl.scrollTop = porukeEl.scrollHeight;
+
+    try {
+      const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      const temporary = porukeEl.querySelector(`[data-message-id="${optimisticId}"]`);
+      if (!res.ok || !data.ok) {
+        temporary?.remove();
+        alert(data.error || "Poruka nije poslata.");
+        return false;
+      }
+      temporary?.remove();
+      if (data.poruka && Number(data.poruka.id) > lastMessageId) {
+        renderMessage(data.poruka);
+        porukeEl.scrollTop = porukeEl.scrollHeight;
+      }
+      return true;
+    } catch {
+      porukeEl.querySelector(`[data-message-id="${optimisticId}"]`)?.remove();
+      alert("Nema veze sa serverom. Poruka nije poslata.");
+      return false;
     }
-    return true;
   }
 
   async function uploadMedia(blobOrFile, filename) {
