@@ -893,6 +893,29 @@ app.post("/api/poruke", async (req, res) => {
   }
 });
 
+app.delete("/api/poruke/:messageId", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const messageId = Number(req.params.messageId);
+    if (!Number.isSafeInteger(messageId) || messageId <= 0) return res.status(400).json({ ok: false, error: "Neispravna poruka." });
+    const deleted = await turso.execute({
+      sql: "DELETE FROM privatne_poruke WHERE id = ? AND posiljalac_id = ? RETURNING razgovor_id",
+      args: [messageId, me.id],
+    });
+    if (!deleted.rows.length) return res.status(404).json({ ok: false, error: "Poruka ne postoji ili nije tvoja." });
+    const conversationId = Number(deleted.rows[0].razgovor_id);
+    await turso.execute({
+      sql: "UPDATE razgovori SET poslednja_poruka_at = (SELECT MAX(poslato_at) FROM privatne_poruke WHERE razgovor_id = ?) WHERE id = ?",
+      args: [conversationId, conversationId],
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Private message delete error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri brisanju poruke." });
+  }
+});
+
 app.post("/api/logout", (req, res) => {
   clearSessionCookie(req, res);
   return res.json({ ok: true });
