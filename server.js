@@ -386,11 +386,21 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
   const me = preloadedUser !== undefined ? preloadedUser : await getSessionUser(req);
   let guest = null;
 
-  if (me) {
+  let refererPath = "";
+  try {
+    refererPath = new URL(req.headers.referer || "", "http://localhost").pathname;
+  } catch {}
+
+  // Osvežavanje iste sobe ne sme da poništi izbacivanje.
+  // Ponovni ulazak sa spiska soba (ili druge stranice) dozvoljava novo pridruživanje.
+  const isRefreshingSameRoom = refererPath === `/javne_sobe/${slug}/`;
+  if (!isRefreshingSameRoom && me) {
     await turso.execute({ sql: "DELETE FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ?", args: [slug, me.id] });
-  } else {
+  } else if (!isRefreshingSameRoom) {
     guest = getOrCreateGuest(req, res);
     await turso.execute({ sql: "DELETE FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ?", args: [slug, guest.guestId] });
+  } else if (!me) {
+    guest = getOrCreateGuest(req, res);
   }
 
   const presencePromise = me
