@@ -1811,3 +1811,47 @@ main.soba-cet {
         justify-content: center;
     }
 }
+
+
+/* Poravnanje polja za nadimak i dugmeta za ulazak */
+.guest-entry-form {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.guest-entry-form #guest-nickname {
+    box-sizing: border-box;
+    height: 30px;
+    margin: 0;
+}
+
+.guest-entry-form .sumbit {
+    box-sizing: border-box;
+    height: 30px;
+    margin: 0;
+    vertical-align: middle;
+}
+
+.guest-entry-form .guest-entry-error {
+    flex-basis: 100%;
+    margin: 4px 0 0;
+}
+
+@media (max-width: 480px) {
+    .guest-entry-form {
+        flex-wrap: nowrap;
+        width: 100%;
+    }
+
+    .guest-entry-form #guest-nickname {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .guest-entry-form .sumbit {
+        flex: 0 0 auto;
+    }
+}
