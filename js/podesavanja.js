@@ -36,6 +36,7 @@
       document.getElementById("ime").value = initial.ime || "";
       nickInput.value = initial.nadimak || "";
       idInput.value = initial.korisnicki_id || "";
+      document.getElementById("datum-rodjenja").value = initial.datum_rodjenja || "";
       avatarPreview.src = initial.avatar || fallback;
       checkAvailability();
     } catch (error) {
@@ -108,6 +109,7 @@
           ime: document.getElementById("ime").value,
           nadimak: nickInput.value,
           korisnicki_id: idInput.value,
+          datum_rodjenja: document.getElementById("datum-rodjenja").value,
           trenutna_sifra: currentPassword.value,
           nova_sifra: newPassword.value
         })
