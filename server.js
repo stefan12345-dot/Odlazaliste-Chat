@@ -394,17 +394,34 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
   // Osvežavanje iste sobe ne sme da poništi izbacivanje.
   // Ponovni ulazak sa spiska soba (ili druge stranice) dozvoljava novo pridruživanje.
   const isRefreshingSameRoom = refererPath === `/javne_sobe/${slug}/`;
-  if (!isRefreshingSameRoom && me) {
-    await turso.execute({ sql: "DELETE FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ?", args: [slug, me.id] });
-  } else if (!isRefreshingSameRoom) {
+  let isKicked = false;
+  if (me) {
+    if (isRefreshingSameRoom) {
+      const kicked = await turso.execute({
+        sql: "SELECT 1 FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+        args: [slug, me.id],
+      });
+      isKicked = kicked.rows.length > 0;
+    } else {
+      await turso.execute({ sql: "DELETE FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ?", args: [slug, me.id] });
+    }
+  } else {
     guest = getOrCreateGuest(req, res);
-    await turso.execute({ sql: "DELETE FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ?", args: [slug, guest.guestId] });
-  } else if (!me) {
-    guest = getOrCreateGuest(req, res);
+    if (isRefreshingSameRoom) {
+      const kicked = await turso.execute({
+        sql: "SELECT 1 FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ? LIMIT 1",
+        args: [slug, guest.guestId],
+      });
+      isKicked = kicked.rows.length > 0;
+    } else {
+      await turso.execute({ sql: "DELETE FROM soba_izbaceni_gosti WHERE soba_slug = ? AND guest_id = ?", args: [slug, guest.guestId] });
+    }
   }
 
-  const presencePromise = me
-    ? turso.execute({
+  const presencePromise = isKicked
+    ? Promise.resolve()
+    : me
+      ? turso.execute({
         sql: `
           INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at)
           VALUES (?, ?, datetime('now'))
@@ -1073,6 +1090,13 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
     if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen za slanje poruka." });
 
     const slug = sanitizeSlug(req.params.slug);
+    const kicked = await turso.execute({
+      sql: "SELECT 1 FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+      args: [slug, me.id],
+    });
+    if (kicked.rows.length) {
+      return res.status(403).json({ ok: false, code: "IZBACEN_IZ_SOBE", error: "Izbačen si iz ove sobe." });
+    }
     const vrsta = ["tekst", "audio", "video", "nalepnica"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
     const tekst = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim().slice(0, 4000) : null;
     const mediaUrl = req.body.media_url ? String(req.body.media_url).trim() : null;
