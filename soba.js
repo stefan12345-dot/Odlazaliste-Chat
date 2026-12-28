@@ -347,7 +347,7 @@
     if (m.sadrzaj_tekst) {
       const p = document.createElement("p");
       p.className = "soba-poruka-tekst";
-      const stickerPattern = /\\[\\[sticker:(https:\\/\\/img\\.glittergfx\\.com\\/pixel\\/[^\\]\\s]+)\\]\\]/gi;
+const stickerPattern = /\\[\\[sticker:(https:\/\/img\.glittergfx\.com\/pixel\/[^\]\s]+)\]\]/gi;
       let cursor = 0;
       let match;
       while ((match = stickerPattern.exec(m.sadrzaj_tekst)) !== null) {
