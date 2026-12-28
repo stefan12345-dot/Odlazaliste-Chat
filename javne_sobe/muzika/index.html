@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odlutalište Chat - Muzika</title>
+    <link rel="stylesheet" href="/style.css">
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+      referrerpolicy="no-referrer"
+    >
+</head>
+<body>
+
+    <div class="marquee">
+        <div class="marquee-content">
+            <img src="https://img.glittergfx.com/gifs/cartoons/1TAq-kitty-marie.gif" alt="" referrerpolicy="no-referrer">
+            <span>Dobrodošli na Odlutalište Chat! Javne sobe za druženje, muziku i zabavu!</span>
+            <img src="https://img.glittergfx.com/gifs/love/WbT-awesome-rainbow-scribbly-heart.gif" alt="" referrerpolicy="no-referrer">
+        </div>
+    </div>
+
+    <header>
+        <div class="logo">
+            <a href="/">
+                <img src="https://www.gigaglitters.com/g/0dwfq44fdqy.gif" width="458" height="82" alt="Odlutalište chat glitter" referrerpolicy="no-referrer">
+            </a>
+        </div>
+         
+        <div class="smajli">
+            <img src="https://img.glittergfx.com/gifs/cute/1uBX-smile.gif" alt="Zdravoo">
+        </div>
+    </header>
+
+    <nav>
+        <a href="/">Početna</a>
+        <a href="/javne_sobe/" class="active">Sobe</a>
+        <a href="/javan_blog/">Blog</a>
+<a href="/moje_poruke/">Moje poruke</a>
+        <a href="/zahtevi-za-prijavu/">Zahtevi za prijavu</a>
+<a href="/pravila/">Pravila bontona</a>
+        <a href="/prijavi_se/">Prijavi se</a>
+        <a href="/registruj_se/">Registruj se</a>
+    </nav>
+
+    <main class="soba-cet" data-soba="muzika">
+        <section class="soba-kanal">
+            <header class="soba-kanal-head">
+                <div>
+                    <h1 id="soba-naziv"><i class="fa-solid fa-hashtag"></i> Muzika</h1>
+                    <p id="soba-opis">Javni čet • pesme i plejliste</p>
+                </div>
+                <div class="soba-prečice">
+                    <a href="/sobe/glavna/">Glavna</a>
+                    <a href="/sobe/muzika/">Muzika</a>
+                    <a href="/sobe/igre/">Igre</a>
+                    <a href="/sobe/nocna/">Noćna</a>
+                </div>
+            </header>
+
+            <div class="soba-poruke" id="soba-poruke"></div>
+
+            <div class="viber-sticker-tray" id="soba-sticker-tray" hidden>
+                <button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G9b-heart-eyes.gif">
+                    <img src="https://img.glittergfx.com/pixel/faces/7G9b-heart-eyes.gif" alt="Zaljubljeni smajli" referrerpolicy="no-referrer">
+                </button>
+                <button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G8Z-dizzy.gif">
+                    <img src="https://img.glittergfx.com/pixel/faces/7G8Z-dizzy.gif" alt="Ošamućeni smajli" referrerpolicy="no-referrer">
+                </button>
+                <button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G9n-blowing-a-kiss.gif">
+                    <img src="https://img.glittergfx.com/pixel/faces/7G9n-blowing-a-kiss.gif" alt="Poljubac" referrerpolicy="no-referrer">
+                </button>
+                <button type="button" data-sticker="https://img.glittergfx.com/pixel/love/7Gas-rainbow-heart.gif">
+                    <img src="https://img.glittergfx.com/pixel/love/7Gas-rainbow-heart.gif" alt="Duga srce" referrerpolicy="no-referrer">
+                </button>
+                <button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G8N-crying.gif">
+                    <img src="https://img.glittergfx.com/pixel/faces/7G8N-crying.gif" alt="Plačljivi smajli" referrerpolicy="no-referrer">
+                </button>
+                <button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G9X-party-face.gif">
+                    <img src="https://img.glittergfx.com/pixel/faces/7G9X-party-face.gif" alt="Žurka smajli" referrerpolicy="no-referrer">
+                </button>
+            </div>
+
+            <form class="soba-composer" id="soba-form">
+                <textarea
+                    id="soba-textarea"
+                    rows="3"
+                    placeholder="Napiši opširniju poruku u sobi (Enter šalje, Shift+Enter novi red)..."
+                ></textarea>
+                <div class="soba-composer-actions">
+                    <div class="soba-media-btns">
+                        <button type="button" class="viber-tool-btn" id="soba-sticker-btn" title="Nalepnice">
+                            <i class="fa-regular fa-face-smile"></i>
+                        </button>
+                        <button type="button" class="viber-tool-btn" id="soba-record-btn" title="Snimi glas">
+                            <i class="fa-solid fa-microphone"></i>
+                        </button>
+                        <label class="viber-tool-btn" title="Pošalji video">
+                            <i class="fa-solid fa-video"></i>
+                            <input type="file" id="soba-video-input" accept="video/mp4,video/webm,video/quicktime" hidden>
+                        </label>
+                    </div>
+                    <button type="submit" class="viber-send-btn">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>Pošalji u sobu</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <aside class="soba-clanovi">
+            <div class="soba-clanovi-head">
+                <h2><i class="fa-solid fa-users"></i> Korisnici</h2>
+                <span id="soba-broj-clanova">0</span>
+            </div>
+            <p class="soba-prisustvo-napomena" id="soba-prisustvo-napomena" hidden>
+                Nisi prijavljen — <a href="/prijavi_se/">prijavi se</a> da se upišeš na listu prisutnih.
+            </p>
+            <div class="soba-clanovi-lista" id="soba-clanovi-lista"></div>
+
+            <section id="soba-izbaceni-panel" hidden style="margin-top:18px;padding-top:12px;border-top:1px solid #b8cce0;">
+                <h3 style="margin:0 0 8px;font-size:16px;">Izbačeni korisnici</h3>
+                <div id="soba-izbaceni-lista"></div>
+            </section>
+        </aside>
+
+        <!-- Modal za pregled korisnika + ADMIN opcija "Dodaj kao moderatora" -->
+        <div class="viber-modal-backdrop" id="korisnik-modal" hidden>
+            <div class="viber-modal">
+                <div class="viber-modal-head">
+                    <h3><i class="fa-solid fa-id-card"></i> <span id="km-nadimak">Korisnik</span></h3>
+                    <button type="button" class="viber-modal-close" id="km-close" aria-label="Zatvori">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="km-profil">
+                    <img id="km-avatar" src="https://img.magnific.com/free-vector/user-blue-gradient_78370-4692.jpg?semt=ais_hybrid&w=740&q=80" alt="" referrerpolicy="no-referrer">
+                    <div>
+                        <strong id="km-ime"></strong>
+                        <small id="km-meta"></small>
+                    </div>
+                </div>
+                <p class="viber-modal-error" id="km-status" hidden></p>
+                <div class="viber-modal-actions">
+                    <button type="button" class="viber-btn-secondary" id="km-mod-btn" hidden>
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>Dodaj kao moderatora</span>
+                    </button>
+                    <button type="button" class="viber-btn-secondary" id="km-kick-btn" hidden>
+                        <i class="fa-solid fa-user-minus"></i>
+                        <span>Izbaci iz sobe</span>
+                    </button>
+                    <a class="soba-btn" id="km-dm-link" href="/moje_poruke/">
+                        <i class="fa-solid fa-envelope"></i> Privatno
+                    </a>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="/script.js"></script>
+    <script src="/soba.js"></script>
+</body>
+</html>
