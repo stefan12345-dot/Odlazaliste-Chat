@@ -520,11 +520,13 @@ async function initDb() {
       suspendovan_do TEXT,
       opomene INTEGER NOT NULL DEFAULT 0,
       kreirano_at TEXT NOT NULL DEFAULT (datetime('now')),
-      poslednja_prijava TEXT
+      poslednja_prijava TEXT,
+      poslednja_aktivnost_at TEXT
     )
   `);
 
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN avatar_url TEXT"); } catch {}
+  try { await turso.execute("ALTER TABLE korisnici ADD COLUMN poslednja_aktivnost_at TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN suspendovan_do TEXT"); } catch {}
   try { await turso.execute("ALTER TABLE korisnici ADD COLUMN opomene INTEGER NOT NULL DEFAULT 0"); } catch {}
 
@@ -773,7 +775,7 @@ app.post("/api/login", async (req, res) => {
     }
     if (!verifyPassword(sifra, user.sifra_hash)) return res.status(401).json({ ok: false, error: "Pogrešan nadimak ili šifra." });
 
-    await turso.execute({ sql: "UPDATE korisnici SET poslednja_prijava = datetime('now') WHERE id = ?", args: [user.id] });
+    await turso.execute({ sql: "UPDATE korisnici SET poslednja_prijava = datetime('now'), poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [user.id] });
     setSessionCookie(req, res, user.id);
     return res.json({
       ok: true,
@@ -788,6 +790,7 @@ app.post("/api/login", async (req, res) => {
 app.get("/api/me", async (req, res) => {
   try {
     const user = await getSessionUser(req);
+    if (user) await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [user.id] });
     return res.json({ ok: true, user: user || null });
   } catch (err) {
     console.error("Me error:", err);
