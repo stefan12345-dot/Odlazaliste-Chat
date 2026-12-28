@@ -13,7 +13,13 @@
   const stickerTray = document.getElementById("sticker-tray");
   const recordBtn = document.getElementById("record-btn");
   const videoInput = document.getElementById("video-input");
+  const imageInput = document.getElementById("image-input");
+  const imageBtn = document.getElementById("image-btn");
+  const videoBtn = document.getElementById("video-btn");
   const form = document.getElementById("message-form");
+  const attachmentPreview = document.getElementById("attachment-preview");
+  const attachmentLabel = document.getElementById("attachment-label");
+  const removeAttachmentBtn = document.getElementById("remove-attachment");
   const msgInput = document.getElementById("msg-input");
 
   const openModalBtn = document.getElementById("open-contact-modal");
@@ -28,6 +34,7 @@
   let activePeer = null;
   let mediaRecorder = null;
   let audioChunks = [];
+  let pendingAttachment = null;
   let lastMessageId = 0;
   let privatePollTimer = null;
   let chatListPollTimer = null;
@@ -46,12 +53,16 @@
     if (stickerBtn) stickerBtn.disabled = !enabled;
     if (recordBtn) recordBtn.disabled = !enabled;
     if (videoInput) videoInput.disabled = !enabled;
+    if (imageInput) imageInput.disabled = !enabled;
+    if (imageBtn) imageBtn.disabled = !enabled;
+    if (videoBtn) videoBtn.disabled = !enabled;
     const sendBtn = form?.querySelector(".viber-send-btn");
     if (sendBtn) sendBtn.disabled = !enabled;
 
     if (!enabled && stickerTray) {
       stickerTray.hidden = true;
       stickerBtn?.classList.remove("active");
+      clearPendingAttachment();
     }
   }
 
@@ -149,6 +160,70 @@
     }
   }
 
+  function clearPendingAttachment() {
+    pendingAttachment = null;
+    if (attachmentPreview) attachmentPreview.hidden = true;
+    if (attachmentLabel) attachmentLabel.textContent = "";
+  }
+
+  function setPendingAttachment(url, kind, filename) {
+    pendingAttachment = { url, kind, filename };
+    if (attachmentLabel) attachmentLabel.textContent = "Prilog spreman: " + (filename || kind) + " — biće poslat uz poruku.";
+    if (attachmentPreview) attachmentPreview.hidden = false;
+  }
+
+  function composerText() {
+    if (!msgInput) return "";
+    const parts = [];
+    const walk = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) { parts.push(node.nodeValue || ""); return; }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches("img[data-sticker]")) {
+        const url = node.getAttribute("data-sticker") || "";
+        if (/^https:\/\/img\.glittergfx\.com\/pixel\//i.test(url)) parts.push("[[sticker:" + url + "]]");
+        return;
+      }
+      if (node.tagName === "BR") { parts.push("\n"); return; }
+      for (const child of node.childNodes) walk(child);
+      if (node.tagName === "DIV" || node.tagName === "P") parts.push("\n");
+    };
+    for (const child of msgInput.childNodes) walk(child);
+    return parts.join("").replace(/\n+$/, "").trim();
+  }
+
+  function insertStickerAtCursor(url) {
+    if (!msgInput) return;
+    msgInput.focus();
+    const img = document.createElement("img");
+    img.src = url; img.alt = "Pixel nalepnica"; img.dataset.sticker = url;
+    img.contentEditable = "false"; img.draggable = false;
+    img.style.cssText = "display:inline-block;width:34px;height:34px;object-fit:contain;vertical-align:middle;margin:0 2px;";
+    const selection = window.getSelection();
+    let range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (!range || !msgInput.contains(range.commonAncestorContainer)) {
+      range = document.createRange(); range.selectNodeContents(msgInput); range.collapse(false);
+    }
+    range.deleteContents(); range.insertNode(img);
+    const spacer = document.createTextNode("\u00a0");
+    img.after(spacer);
+    range = document.createRange(); range.setStartAfter(spacer); range.collapse(true);
+    selection.removeAllRanges(); selection.addRange(range);
+  }
+
+  function renderTextWithStickers(container, value) {
+    const pattern = /\[\[sticker:(https:\/\/img\.glittergfx\.com\/pixel\/[^\]\s]+)\]\]/gi;
+    let cursor = 0, match;
+    while ((match = pattern.exec(value || "")) !== null) {
+      container.appendChild(document.createTextNode(value.slice(cursor, match.index)));
+      const img = document.createElement("img");
+      img.src = match[1]; img.alt = "Pixel nalepnica"; img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.style.cssText = "display:inline-block;width:42px;height:42px;object-fit:contain;vertical-align:middle;margin:0 2px;";
+      container.appendChild(img); cursor = match.index + match[0].length;
+    }
+    container.appendChild(document.createTextNode((value || "").slice(cursor)));
+  }
+
   function appendBubble({ id, side, vrsta, tekst, mediaUrl, procitano, avatar }) {
     if (!messagesBox) return;
     const wrap = document.createElement("div");
@@ -170,6 +245,11 @@
       img.src = mediaUrl;
       img.alt = "Nalepnica";
       bubble.appendChild(img);
+    } else if (vrsta === "tekst" && mediaUrl) {
+      const img = document.createElement("img");
+      img.src = mediaUrl; img.alt = "Slika"; img.loading = "lazy";
+      img.style.cssText = "display:block;max-width:min(280px,100%);max-height:300px;object-fit:contain;border-radius:5px;";
+      bubble.appendChild(img);
     } else if (vrsta === "audio") {
       bubble.classList.add("media");
       const audio = document.createElement("audio");
@@ -184,9 +264,11 @@
       video.preload = "metadata";
       video.src = mediaUrl;
       bubble.appendChild(video);
-    } else {
+    }
+
+    if (tekst) {
       const p = document.createElement("p");
-      p.textContent = tekst || "";
+      renderTextWithStickers(p, tekst);
       bubble.appendChild(p);
     }
 
@@ -402,18 +484,36 @@
 
   searchEl?.addEventListener("input", () => renderChats(searchEl.value));
 
-  stickerTray?.addEventListener("click", async (e) => {
+  stickerTray?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-sticker]");
     if (!btn || !activePeer) return;
-    const stickerUrl = btn.dataset.sticker;
-    if (stickerTray) stickerTray.hidden = true;
+    const url = String(btn.dataset.sticker || "");
+    if (!/^https:\/\//i.test(url)) return;
+    insertStickerAtCursor(url);
+    stickerTray.hidden = true;
     stickerBtn?.classList.remove("active");
-    const sent = await sendMessage({ vrsta: "nalepnica", media_url: stickerUrl });
-    if (sent?.id) {
-      appendBubble({ id: sent.id, side: "outgoing", vrsta: "nalepnica", mediaUrl: stickerUrl });
-      lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
-    }
-    await loadChats();
+  });
+
+  imageBtn?.addEventListener("click", () => imageInput?.click());
+  videoBtn?.addEventListener("click", () => videoInput?.click());
+  removeAttachmentBtn?.addEventListener("click", clearPendingAttachment);
+
+  imageInput?.addEventListener("change", async () => {
+    const file = imageInput.files?.[0];
+    if (!file || !activePeer) return;
+    const url = await uploadMedia(file, file.name || "slika");
+    if (url) setPendingAttachment(url, "tekst", file.name || "Slika");
+    else alert("Slika nije dodata. Pokušaj ponovo.");
+    imageInput.value = "";
+  });
+
+  videoInput?.addEventListener("change", async () => {
+    const file = videoInput.files?.[0];
+    if (!file || !activePeer) return;
+    const url = await uploadMedia(file, file.name || "video.mp4");
+    if (url) setPendingAttachment(url, "video", file.name || "Video");
+    else alert("Video nije dodat. Pokušaj ponovo.");
+    videoInput.value = "";
   });
 
   recordBtn?.addEventListener("click", async () => {
@@ -432,16 +532,9 @@
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(audioChunks, { type: "audio/webm" });
-        const localUrl = URL.createObjectURL(blob);
-        const savedUrl = await uploadMedia(blob, `glas-${Date.now()}.webm`);
-        if (savedUrl) {
-          const sent = await sendMessage({ vrsta: "audio", media_url: savedUrl });
-          if (sent?.id) {
-            appendBubble({ id: sent.id, side: "outgoing", vrsta: "audio", mediaUrl: savedUrl });
-            lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
-          }
-          await loadChats();
-        }
+        const savedUrl = await uploadMedia(blob, "glas-" + Date.now() + ".webm");
+        if (savedUrl) setPendingAttachment(savedUrl, "audio", "Glasovna poruka");
+        else alert("Glasovna poruka nije sačuvana. Pokušaj ponovo.");
       };
       mediaRecorder.start();
       recordBtn.classList.add("recording");
@@ -466,18 +559,24 @@
     videoInput.value = "";
   });
 
+  msgInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form?.requestSubmit(); }
+  });
+
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!activePeer || !msgInput) return;
-    const tekst = msgInput.value.trim();
-    if (!tekst) return;
-    msgInput.value = "";
-    const sent = await sendMessage({ vrsta: "tekst", sadrzaj_tekst: tekst });
-    if (sent?.id) {
-      appendBubble({ id: sent.id, side: "outgoing", vrsta: "tekst", tekst });
-      lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
-    }
-    else msgInput.value = tekst;
+    const tekst = composerText();
+    if (!tekst && !pendingAttachment) return;
+    const payload = pendingAttachment
+      ? { vrsta: pendingAttachment.kind, media_url: pendingAttachment.url, sadrzaj_tekst: tekst }
+      : { vrsta: "tekst", sadrzaj_tekst: tekst };
+    const sent = await sendMessage(payload);
+    if (!sent?.id) return alert("Poruka nije poslata. Pokušaj ponovo.");
+    appendBubble({ id: sent.id, side: "outgoing", vrsta: payload.vrsta, tekst, mediaUrl: payload.media_url });
+    lastMessageId = Math.max(lastMessageId, Number(sent.id) || 0);
+    msgInput.replaceChildren();
+    clearPendingAttachment();
     await loadChats();
   });
 
