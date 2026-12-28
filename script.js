@@ -137,6 +137,7 @@
         const badge = document.createElement("span");
         badge.className = "nav-obavestenja-broj";
         badge.hidden = true;
+        badge.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;margin-left:5px;border-radius:10px;background:#d71920;color:#fff;font: bold 11px Arial,sans-serif;line-height:17px;vertical-align:middle;box-sizing:border-box;";
         badge.setAttribute("aria-label", "Broj novih obaveštenja");
         link.appendChild(badge);
         badges.set(item.key, badge);
