@@ -32,6 +32,8 @@
   let privatePollTimer = null;
   let chatListPollTimer = null;
   let privatePollBusy = false;
+  let myAvatar = FALLBACK_AVATAR;
+  fetch("/api/me", { credentials: "same-origin", cache: "no-store" }).then(r => r.json()).then(d => { if (d.user?.avatar) myAvatar = d.user.avatar; }).catch(() => {});
 
   function syncComposerState() {
     const enabled = Boolean(activePeer);
@@ -124,7 +126,7 @@
       name.className = "viber-chat-name";
       name.textContent = `${c.nadimak} `;
       const small = document.createElement("small");
-      small.textContent = `#${c.peer_id}`;
+      small.textContent = `#${c.korisnicki_id || c.peer_id}`;
       name.appendChild(small);
 
       const prev = document.createElement("span");
@@ -139,6 +141,7 @@
           id: c.peer_id,
           nadimak: c.nadimak,
           avatar: c.avatar || FALLBACK_AVATAR,
+          korisnicki_id: c.korisnicki_id || String(c.peer_id),
         });
       });
 
@@ -146,10 +149,17 @@
     }
   }
 
-  function appendBubble({ id, side, vrsta, tekst, mediaUrl, procitano }) {
+  function appendBubble({ id, side, vrsta, tekst, mediaUrl, procitano, avatar }) {
     if (!messagesBox) return;
     const wrap = document.createElement("div");
     wrap.className = `viber-msg ${side}`;
+
+    const avatarImg = document.createElement("img");
+    avatarImg.className = "viber-message-avatar";
+    avatarImg.src = avatar || (side === "incoming" ? activePeer?.avatar : myAvatar) || FALLBACK_AVATAR;
+    avatarImg.alt = "";
+    avatarImg.referrerPolicy = "no-referrer";
+    avatarImg.loading = "lazy";
 
     const bubble = document.createElement("div");
     bubble.className = "viber-bubble";
@@ -207,7 +217,8 @@
     }
 
     wrap.dataset.messageId = id || "";
-    wrap.appendChild(bubble);
+    if (side === "incoming") wrap.append(avatarImg, bubble);
+    else wrap.append(bubble, avatarImg);
     messagesBox.appendChild(wrap);
     messagesBox.scrollTop = messagesBox.scrollHeight;
   }
@@ -263,7 +274,7 @@
     if (peerNameEl) peerNameEl.textContent = peer.nadimak;
     if (peerAvatarEl) peerAvatarEl.src = peer.avatar || FALLBACK_AVATAR;
     if (peerStatusEl) {
-      peerStatusEl.innerHTML = `<i class="fa-solid fa-lock"></i> ID #${peer.id} • privatni čet`;
+      peerStatusEl.innerHTML = `<i class="fa-solid fa-lock"></i> ID #${peer.korisnicki_id || peer.id} • privatni čet`;
     }
     renderChats(searchEl?.value || "");
 
@@ -283,6 +294,7 @@
           tekst: m.sadrzaj_tekst,
           mediaUrl: m.media_url,
           procitano: m.procitano,
+          avatar: m.avatar,
         });
         lastMessageId = Math.max(lastMessageId, Number(m.id) || 0);
       }
@@ -312,6 +324,7 @@
           tekst: m.sadrzaj_tekst,
           mediaUrl: m.media_url,
           procitano: m.procitano,
+          avatar: m.avatar,
         });
         lastMessageId = Math.max(lastMessageId, id);
       }
@@ -352,6 +365,7 @@
           id: first.peer_id,
           nadimak: first.nadimak,
           avatar: first.avatar,
+          korisnicki_id: first.korisnicki_id || String(first.peer_id),
         });
       } else if (!activePeer) {
         syncComposerState();
