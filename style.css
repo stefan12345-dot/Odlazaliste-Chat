@@ -1,4 +1,3 @@
-css
 *,
 *::before,
 *::after {
@@ -442,7 +441,7 @@ main.sobe-stranica {
     text-decoration: underline;
 }
 
-.sobe-napomena {
+.soba-napomena {
     margin-top: 6px;
     padding: 4px;
     font-size: 12px;
@@ -450,7 +449,7 @@ main.sobe-stranica {
     border-top: 1px solid #8eb8d9;
 }
 
-.sobe-napomena a {
+.soba-napomena a {
     color: #054980;
     font-weight: bold;
 }
@@ -623,4 +622,410 @@ main.main4 {
     padding: 3px 2px;
     border-bottom: 1px solid #c5e1f5;
 }
-Будите опрезни када користите кôд.
+
+.viber-bubble p {
+    margin: 0;
+    font-size: 12px;
+    color: #111111;
+    word-break: break-word;
+}
+
+.viber-msg.outgoing .viber-bubble p {
+    color: #054980;
+}
+
+.viber-bubble.media audio {
+    width: 100%;
+    height: 30px;
+}
+
+.viber-bubble.media video {
+    max-width: 100%;
+}
+
+.viber-bubble.sticker img {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+}
+
+.viber-time {
+    font-size: 10px;
+    color: #555555;
+}
+
+.viber-sticker-tray {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px 0;
+    max-height: 120px;
+    overflow-y: auto;
+    border-top: 1px solid #8eb8d9;
+}
+
+.viber-sticker-tray[hidden] {
+    display: none;
+}
+
+.viber-sticker-tray button {
+    padding: 2px;
+    background: #ffffff;
+    border: 1px solid #8eb8d9;
+}
+
+.viber-sticker-tray img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+}
+
+.viber-composer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 0;
+    border-top: 1px solid #8eb8d9;
+}
+
+.viber-composer input[type="text"] {
+    flex: 1 1 160px;
+    min-width: 0;
+}
+
+.viber-tool-btn,
+.viber-send-btn {
+    padding: 2px 6px;
+    font-size: 11px;
+}
+
+.viber-tool-btn.recording {
+    background: #9e1b1b;
+    color: #ffffff;
+}
+
+.viber-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.viber-modal-backdrop[hidden] {
+    display: none;
+}
+
+.viber-modal {
+    width: 100%;
+    max-width: 300px;
+    padding: 8px;
+    background: #dff3ff;
+    border: 1px solid #054980;
+    text-align: left;
+}
+
+.viber-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.viber-modal-head h3 {
+    margin: 0;
+    font-size: 13px;
+    color: #054980;
+}
+
+.viber-modal-close {
+    padding: 1px 6px;
+}
+
+.viber-modal label {
+    display: block;
+    font-size: 12px;
+    font-weight: bold;
+    color: #054980;
+    margin-bottom: 3px;
+}
+
+.viber-modal input[type="text"] {
+    width: 100%;
+}
+
+.viber-modal-error {
+    margin: 4px 0;
+    font-size: 12px;
+    color: #9e1b1b;
+    font-weight: bold;
+}
+
+.viber-modal-actions {
+    margin-top: 6px;
+    text-align: right;
+}
+
+.viber-btn-secondary {
+    background: #ffffff;
+    color: #054980;
+    border: 1px solid #7aa8cc;
+}
+
+.viber-composer input:disabled,
+.viber-composer button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+body:has(main.soba-cet) {
+    display: block;
+    min-height: 100vh;
+}
+
+main.soba-cet {
+    display: block;
+    width: 100%;
+    margin: 4px auto;
+    text-align: left;
+}
+
+.soba-kanal-head {
+    padding: 4px 0;
+    border-top: 1px solid #8eb8d9;
+    border-bottom: 1px solid #8eb8d9;
+    text-align: center;
+}
+
+.soba-kanal-head h1 {
+    margin: 0;
+    font-size: 14px;
+    color: #054980;
+}
+
+.soba-kanal-head p {
+    margin: 2px 0;
+    font-size: 11px;
+    color: #333333;
+}
+
+.soba-prečice {
+    margin-top: 3px;
+}
+
+.soba-prečice a {
+    padding: 0 3px;
+    font-size: 11px;
+    font-weight: bold;
+    color: #054980;
+    text-decoration: underline;
+}
+
+.soba-prečice a + a::before {
+    content: "| ";
+    color: #555555;
+}
+
+.soba-composer {
+    padding: 4px 0;
+    border-bottom: 1px solid #8eb8d9;
+}
+
+.soba-composer textarea,
+.soba-composer .soba-message-editor {
+    width: 100%;
+    min-height: 46px;
+    padding: 3px 4px;
+    font-family: Arial, Tahoma, sans-serif;
+    font-size: 12px;
+    color: #111111;
+    background: #ffffff;
+    border: 1px solid #7aa8cc;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.soba-composer .soba-message-editor:empty::before {
+    content: attr(data-placeholder);
+    color: #666666;
+    pointer-events: none;
+}
+
+.soba-composer .soba-message-editor img[data-sticker] {
+    vertical-align: middle;
+}
+
+.soba-composer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.soba-media-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.soba-media-upload {
+    padding: 2px 5px;
+    font-size: 11px;
+}
+
+.soba-poruke {
+    padding: 4px 0;
+}
+
+.soba-poruka {
+    padding: 4px 2px;
+    border-bottom: 1px solid #b5d5ed;
+}
+
+.soba-poruka-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2px;
+}
+
+.soba-autor-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    background: none;
+    border: none;
+    font-size: 12px;
+    font-weight: bold;
+    color: #054980;
+    cursor: pointer;
+}
+
+.soba-autor-btn img {
+    width: 18px;
+    height: 18px;
+    object-fit: cover;
+}
+
+.soba-bedz {
+    font-size: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.soba-bedz.admin {
+    color: #9e1b1b;
+}
+
+.soba-bedz.moderator {
+    color: #054980;
+}
+
+.soba-poruka-tekst {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.35;
+    color: #111111;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.soba-clanovi {
+    margin-top: 6px;
+    padding-top: 4px;
+    border-top: 1px solid #8eb8d9;
+}
+
+.soba-clanovi-head h2 {
+    margin: 0 0 3px;
+    font-size: 12px;
+    color: #054980;
+}
+
+.soba-prisustvo-napomena {
+    margin: 2px 0;
+    font-size: 11px;
+    color: #444444;
+}
+
+.soba-clanovi-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.soba-clan-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    background: transparent;
+    color: #054980;
+    border: 1px solid #b5d5ed;
+    font-size: 11px;
+}
+
+.soba-clan-btn img {
+    width: 16px;
+    height: 16px;
+    object-fit: cover;
+}
+
+.km-profil {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.km-profil img {
+    width: 36px;
+    height: 36px;
+    object-fit: cover;
+}
+
+.km-profil strong {
+    display: block;
+    font-size: 13px;
+    color: #054980;
+}
+
+.km-profil small {
+    color: #333333;
+}
+
+.caskaj-img {
+    display: inline-block;
+}
+
+.citati {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+}
+
+.citati > img,
+.citati > div img {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+    margin: 3px 0;
+}
+
+@media (max-width: 650px) {
+    main.main4 {
+        grid-template-columns: 1fr;
+    }
+
+    .viber-sidebar {
+        border-right: none;
+        border-bottom: 1px solid #8eb8d9;
+        padding-right: 0;
+    }
+}
