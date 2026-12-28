@@ -1116,6 +1116,43 @@ app.post("/api/privatne-sobe", async (req, res) => {
   }
 });
 
+app.patch("/api/privatne-sobe/:slug", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da izmeniš grupu." });
+    const slug = sanitizeSlug(req.params.slug);
+    const naziv = String(req.body.naziv || "").trim().replace(/\s+/g, " ");
+    const sifra = String(req.body.sifra || "");
+    if (naziv.length < 3 || naziv.length > 40) return res.status(400).json({ ok: false, error: "Ime grupe mora imati 3–40 karaktera." });
+    if (sifra && (sifra.length < 4 || sifra.length > 80)) return res.status(400).json({ ok: false, error: "Nova šifra mora imati 4–80 karaktera." });
+    const roomResult = await turso.execute({ sql: "SELECT slug FROM privatne_sobe WHERE slug = ? AND vlasnik_id = ? AND aktivna = 1", args: [slug, me.id] });
+    if (!roomResult.rows.length) return res.status(404).json({ ok: false, error: "Grupa nije pronađena ili nisi njen vlasnik." });
+    if (sifra) {
+      const existing = await turso.execute({ sql: "SELECT sifra_hash FROM privatne_sobe WHERE aktivna = 1 AND slug <> ?", args: [slug] });
+      if (existing.rows.some(room => verifyPassword(sifra, room.sifra_hash))) return res.status(409).json({ ok: false, error: "Ta šifra je već zauzeta. Izaberi drugu." });
+      await turso.execute({ sql: "UPDATE privatne_sobe SET naziv = ?, sifra_hash = ? WHERE slug = ? AND vlasnik_id = ?", args: [naziv, hashPassword(sifra), slug, me.id] });
+    } else {
+      await turso.execute({ sql: "UPDATE privatne_sobe SET naziv = ? WHERE slug = ? AND vlasnik_id = ?", args: [naziv, slug, me.id] });
+    }
+    await turso.execute({ sql: "UPDATE sobe SET naziv = ? WHERE slug = ?", args: [naziv, slug] });
+    return res.json({ ok: true });
+  } catch (err) { console.error("Private room update error:", err); return res.status(500).json({ ok: false, error: "Greška pri izmeni privatne grupe." }); }
+});
+
+app.delete("/api/privatne-sobe/:slug", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da obrišeš grupu." });
+    const slug = sanitizeSlug(req.params.slug);
+    const roomResult = await turso.execute({ sql: "SELECT slug FROM privatne_sobe WHERE slug = ? AND vlasnik_id = ?", args: [slug, me.id] });
+    if (!roomResult.rows.length) return res.status(404).json({ ok: false, error: "Grupa nije pronađena ili nisi njen vlasnik." });
+    await turso.execute({ sql: "DELETE FROM privatne_sobe WHERE slug = ? AND vlasnik_id = ?", args: [slug, me.id] });
+    await turso.execute({ sql: "DELETE FROM sobe WHERE slug = ?", args: [slug] });
+    await turso.execute({ sql: "DELETE FROM soba_izbaceni_korisnici WHERE soba_slug = ?", args: [slug] });
+    await turso.execute({ sql: "DELETE FROM soba_izbaceni_gosti WHERE soba_slug = ?", args: [slug] });
+    return res.json({ ok: true });
+  } catch (err) { console.error("Private room delete error:", err); return res.status(500).json({ ok: false, error: "Greška pri brisanju privatne grupe." }); }
+});
 app.post("/api/privatne-sobe/pridruzi-se", async (req, res) => {
   try {
     const me = await getSessionUser(req);
