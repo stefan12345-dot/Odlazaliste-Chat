@@ -1,0 +1,376 @@
+(function () {
+  const FALLBACK_AVATAR =
+    "https://img.magnific.com/free-vector/user-blue-gradient_78370-4692.jpg?semt=ais_hybrid&w=740&q=80";
+
+  const chatListEl = document.getElementById("chat-list");
+  const searchEl = document.getElementById("search-chats");
+  const peerAvatarEl = document.getElementById("peer-avatar");
+  const peerNameEl = document.getElementById("peer-name");
+  const peerStatusEl = document.getElementById("peer-status");
+  const messagesBox = document.getElementById("messages-box");
+
+  const stickerBtn = document.getElementById("sticker-btn");
+  const stickerTray = document.getElementById("sticker-tray");
+  const recordBtn = document.getElementById("record-btn");
+  const videoInput = document.getElementById("video-input");
+  const form = document.getElementById("message-form");
+  const msgInput = document.getElementById("msg-input");
+
+  const openModalBtn = document.getElementById("open-contact-modal");
+  const modalEl = document.getElementById("contact-modal");
+  const closeModalBtn = document.getElementById("close-contact-modal");
+  const cancelModalBtn = document.getElementById("cancel-contact-modal");
+  const contactForm = document.getElementById("contact-form");
+  const contactQuery = document.getElementById("contact-query");
+  const contactError = document.getElementById("contact-error");
+
+  let chats = [];
+  let activePeer = null;
+  let mediaRecorder = null;
+  let audioChunks = [];
+
+  function syncComposerState() {
+    const enabled = Boolean(activePeer);
+    if (msgInput) {
+      msgInput.disabled = !enabled;
+      msgInput.placeholder = enabled
+        ? `Napiši poruku za ${activePeer.nadimak}...`
+        : "Prvo izaberi ili dodaj kontakt...";
+    }
+    if (stickerBtn) stickerBtn.disabled = !enabled;
+    if (recordBtn) recordBtn.disabled = !enabled;
+    if (videoInput) videoInput.disabled = !enabled;
+    const sendBtn = form?.querySelector(".viber-send-btn");
+    if (sendBtn) sendBtn.disabled = !enabled;
+
+    if (!enabled && stickerTray) {
+      stickerTray.hidden = true;
+      stickerBtn?.classList.remove("active");
+    }
+  }
+
+  function showError(msg) {
+    if (!contactError) return;
+    contactError.textContent = msg;
+    contactError.hidden = false;
+  }
+
+  function closeModal() {
+    if (!modalEl) return;
+    modalEl.hidden = true;
+    if (contactError) contactError.hidden = true;
+    contactForm?.reset();
+  }
+
+  function openModal() {
+    if (!modalEl) return;
+    modalEl.hidden = false;
+    if (contactError) contactError.hidden = true;
+    contactQuery?.focus();
+  }
+
+  openModalBtn?.addEventListener("click", openModal);
+  closeModalBtn?.addEventListener("click", closeModal);
+  cancelModalBtn?.addEventListener("click", closeModal);
+  modalEl?.addEventListener("click", (e) => {
+    if (e.target === modalEl) closeModal();
+  });
+
+  stickerBtn?.addEventListener("click", () => {
+    if (!stickerTray || !activePeer) return;
+    stickerTray.hidden = !stickerTray.hidden;
+    stickerBtn.classList.toggle("active", !stickerTray.hidden);
+  });
+
+  function previewLabel(raw) {
+    if (!raw) return "Nema poruka još";
+    if (raw.startsWith("nalepnica:")) return "Nalepnica";
+    if (raw.startsWith("audio:")) return "Glasovna poruka";
+    if (raw.startsWith("video:")) return "Video poruka";
+    return raw.replace(/^tekst:/, "") || "Poruka";
+  }
+
+  function renderChats(filter = "") {
+    if (!chatListEl) return;
+    const q = filter.trim().toLowerCase();
+    const filtered = chats.filter((c) => {
+      if (!q) return true;
+      return (
+        String(c.nadimak).toLowerCase().includes(q) ||
+        String(c.peer_id) === q
+      );
+    });
+
+    chatListEl.innerHTML = "";
+    for (const c of filtered) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className =
+        "viber-chat-item" + (activePeer && activePeer.id === c.peer_id ? " active" : "");
+
+      const img = document.createElement("img");
+      img.src = c.avatar || FALLBACK_AVATAR;
+      img.alt = c.nadimak;
+      img.referrerPolicy = "no-referrer";
+
+      const meta = document.createElement("div");
+      meta.className = "viber-chat-meta";
+
+      const name = document.createElement("span");
+      name.className = "viber-chat-name";
+      name.textContent = `${c.nadimak} `;
+      const small = document.createElement("small");
+      small.textContent = `#${c.peer_id}`;
+      name.appendChild(small);
+
+      const prev = document.createElement("span");
+      prev.className = "viber-chat-preview";
+      prev.textContent = previewLabel(c.poslednja_raw);
+
+      meta.append(name, prev);
+      btn.append(img, meta);
+
+      btn.addEventListener("click", () => {
+        selectPeer({
+          id: c.peer_id,
+          nadimak: c.nadimak,
+          avatar: c.avatar || FALLBACK_AVATAR,
+        });
+      });
+
+      chatListEl.appendChild(btn);
+    }
+  }
+
+  function appendBubble({ side, vrsta, tekst, mediaUrl, procitano }) {
+    if (!messagesBox) return;
+    const wrap = document.createElement("div");
+    wrap.className = `viber-msg ${side}`;
+
+    const bubble = document.createElement("div");
+    bubble.className = "viber-bubble";
+
+    if (vrsta === "nalepnica") {
+      bubble.classList.add("sticker");
+      const img = document.createElement("img");
+      img.src = mediaUrl;
+      img.alt = "Nalepnica";
+      bubble.appendChild(img);
+    } else if (vrsta === "audio") {
+      bubble.classList.add("media");
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.src = mediaUrl;
+      bubble.appendChild(audio);
+    } else if (vrsta === "video") {
+      bubble.classList.add("media");
+      const video = document.createElement("video");
+      video.controls = true;
+      video.preload = "metadata";
+      video.src = mediaUrl;
+      bubble.appendChild(video);
+    } else {
+      const p = document.createElement("p");
+      p.textContent = tekst || "";
+      bubble.appendChild(p);
+    }
+
+    const time = document.createElement("span");
+    time.className = "viber-time";
+    time.textContent = new Date().toTimeString().slice(0, 5);
+    if (side === "outgoing") {
+      const checks = document.createElement("i");
+      checks.className = "fa-solid fa-check-double";
+      if (procitano) checks.style.opacity = "1";
+      time.appendChild(document.createTextNode(" "));
+      time.appendChild(checks);
+    }
+    bubble.appendChild(time);
+
+    wrap.appendChild(bubble);
+    messagesBox.appendChild(wrap);
+    messagesBox.scrollTop = messagesBox.scrollHeight;
+  }
+
+  async function sendMessage(payload) {
+    if (!activePeer) return null;
+    const res = await fetch("/api/poruke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ primalac_id: activePeer.id, ...payload }),
+    });
+    if (!res.ok) return null;
+    return res.json();
+  }
+
+  async function uploadMedia(blobOrFile, filename) {
+    try {
+      const fd = new FormData();
+      fd.append("file", blobOrFile, filename);
+      const res = await fetch("/api/upload-media", {
+        method: "POST",
+        credentials: "same-origin",
+        body: fd,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.url || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function selectPeer(peer) {
+    activePeer = peer;
+    syncComposerState(); // <--- otključava unos kad je čet izabran
+
+    if (peerNameEl) peerNameEl.textContent = peer.nadimak;
+    if (peerAvatarEl) peerAvatarEl.src = peer.avatar || FALLBACK_AVATAR;
+    if (peerStatusEl) {
+      peerStatusEl.innerHTML = `<i class="fa-solid fa-lock"></i> ID #${peer.id} • privatni čet`;
+    }
+    renderChats(searchEl?.value || "");
+
+    try {
+      const res = await fetch(`/api/poruke/${peer.id}`, { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!messagesBox) return;
+      messagesBox.innerHTML = "";
+      for (const m of data.poruke || []) {
+        appendBubble({
+          side: m.posiljalac_id === data.meId ? "outgoing" : "incoming",
+          vrsta: m.vrsta,
+          tekst: m.sadrzaj_tekst,
+          mediaUrl: m.media_url,
+          procitano: m.procitano,
+        });
+      }
+    } catch {
+      // Ignoriši mrežnu grešku
+    }
+  }
+
+  async function loadChats() {
+    try {
+      const res = await fetch("/api/razgovori", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      chats = data.razgovori || [];
+      renderChats(searchEl?.value || "");
+      if (!activePeer && chats.length > 0) {
+        const first = chats[0];
+        await selectPeer({
+          id: first.peer_id,
+          nadimak: first.nadimak,
+          avatar: first.avatar,
+        });
+      } else if (!activePeer) {
+        syncComposerState(); // <--- drži zaključano ako nema razgovora
+      }
+    } catch {
+      syncComposerState();
+    }
+  }
+
+  contactForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (contactError) contactError.hidden = true;
+    const q = contactQuery?.value.trim() || "";
+    if (!q) return;
+
+    try {
+      const res = await fetch(`/api/kontakti/trazi?q=${encodeURIComponent(q)}`, {
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.peer) {
+        showError(data.error || "Korisnik nije pronađen ili nisi prijavljen.");
+        return;
+      }
+
+      closeModal();
+      await loadChats();
+      await selectPeer(data.peer);
+      msgInput?.focus();
+    } catch {
+      showError("Greška u komunikaciji sa serverom.");
+    }
+  });
+
+  searchEl?.addEventListener("input", () => renderChats(searchEl.value));
+
+  stickerTray?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-sticker]");
+    if (!btn || !activePeer) return;
+    const stickerUrl = btn.dataset.sticker;
+    if (stickerTray) stickerTray.hidden = true;
+    stickerBtn?.classList.remove("active");
+    appendBubble({ side: "outgoing", vrsta: "nalepnica", mediaUrl: stickerUrl });
+    await sendMessage({ vrsta: "nalepnica", media_url: stickerUrl });
+    await loadChats();
+  });
+
+  recordBtn?.addEventListener("click", async () => {
+    if (!activePeer) return;
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+      recordBtn.classList.remove("recording");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunks, { type: "audio/webm" });
+        const localUrl = URL.createObjectURL(blob);
+        appendBubble({ side: "outgoing", vrsta: "audio", mediaUrl: localUrl });
+
+        const savedUrl = await uploadMedia(blob, `glas-${Date.now()}.webm`);
+        if (savedUrl) {
+          await sendMessage({ vrsta: "audio", media_url: savedUrl });
+          await loadChats();
+        }
+      };
+      mediaRecorder.start();
+      recordBtn.classList.add("recording");
+    } catch {
+      // Mikrofon nije dozvoljen ili nije dostupan
+    }
+  });
+
+  videoInput?.addEventListener("change", async () => {
+    if (!activePeer) return;
+    const file = videoInput.files?.[0];
+    if (!file) return;
+    const localUrl = URL.createObjectURL(file);
+    appendBubble({ side: "outgoing", vrsta: "video", mediaUrl: localUrl });
+
+    const savedUrl = await uploadMedia(file, file.name || `video-${Date.now()}.mp4`);
+    if (savedUrl) {
+      await sendMessage({ vrsta: "video", media_url: savedUrl });
+      await loadChats();
+    }
+    videoInput.value = "";
+  });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activePeer || !msgInput) return;
+    const tekst = msgInput.value.trim();
+    if (!tekst) return;
+    msgInput.value = "";
+    appendBubble({ side: "outgoing", vrsta: "tekst", tekst });
+    await sendMessage({ vrsta: "tekst", sadrzaj_tekst: tekst });
+    await loadChats();
+  });
+
+  syncComposerState(); // <--- odmah zaključava pri učitavanju stranice
+  loadChats();
+})();

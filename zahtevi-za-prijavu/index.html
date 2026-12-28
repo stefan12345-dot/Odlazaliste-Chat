@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odlutalište Chat - Zahtevi za prijavu</title>
+    <link rel="stylesheet" href="/style.css">
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+      referrerpolicy="no-referrer"
+    >
+</head>
+<body>
+    <nav>
+        <a href="/">Početna</a>
+        <a href="/javne_sobe/">Sobe</a>
+        <a href="/javan_blog/">Blog</a>
+        <a href="/aktivni_korisnici/">Aktivni korisnici</a>
+        <a href="/moje_poruke/">Moje poruke</a>
+        <a href="/zahtevi-za-prijavu/" class="active">Zahtevi za prijavu</a>
+        <a href="/pravila/">Pravila bontona</a>
+        <a href="/prijavi_se/">Prijavi se</a>
+        <a href="/registruj_se/">Registruj se</a>
+    </nav>
+
+    <main class="soba-cet" style="display:block;max-width:960px;margin:20px auto;padding:16px;">
+        <header style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <h1><i class="fa-solid fa-flag"></i> Zahtevi za prijavu</h1>
+            <button type="button" id="zp-osvezi">Osveži</button>
+        </header>
+        <div id="zp-lista" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </main>
+
+    <script src="/script.js"></script>
+    <script src="/zahtevi-za-prijavu.js"></script>
+</body>
+</html>

@@ -1,0 +1,407 @@
+(function () {
+  const FALLBACK_AVATAR =
+    "https://img.magnific.com/free-vector/user-blue-gradient_78370-4692.jpg?semt=ais_hybrid&w=740&q=80";
+
+  const mainEl = document.querySelector("main.soba-cet");
+  const slug = mainEl?.dataset.soba || "glavna";
+
+  const nazivEl = document.getElementById("soba-naziv");
+  const opisEl = document.getElementById("soba-opis");
+  const porukeEl = document.getElementById("soba-poruke");
+  const clanoviEl = document.getElementById("soba-clanovi-lista");
+  const brojClanovaEl = document.getElementById("soba-broj-clanova");
+  const napomenaEl = document.getElementById("soba-prisustvo-napomena");
+
+  const form = document.getElementById("soba-form");
+  const textarea = document.getElementById("soba-textarea");
+  const stickerBtn = document.getElementById("soba-sticker-btn");
+  const stickerTray = document.getElementById("soba-sticker-tray");
+  const recordBtn = document.getElementById("soba-record-btn");
+  const videoInput = document.getElementById("soba-video-input");
+
+  const modalEl = document.getElementById("korisnik-modal");
+  const kmClose = document.getElementById("km-close");
+  const kmNadimak = document.getElementById("km-nadimak");
+  const kmAvatar = document.getElementById("km-avatar");
+  const kmIme = document.getElementById("km-ime");
+  const kmMeta = document.getElementById("km-meta");
+  const kmStatus = document.getElementById("km-status");
+  const kmModBtn = document.getElementById("km-mod-btn");
+  const kmDmLink = document.getElementById("km-dm-link");
+
+  let me = null;
+  let guest = null;
+  let selectedUser = null;
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let kickBtn = null;
+
+  function ensureKickButton() {
+    if (!modalEl || kickBtn) return;
+    const actions = modalEl.querySelector(".viber-modal-actions");
+    if (!actions) return;
+
+    kickBtn = document.createElement("button");
+    kickBtn.type = "button";
+    kickBtn.className = "viber-btn-secondary";
+    kickBtn.textContent = "Izbaci iz sobe";
+    kickBtn.hidden = true;
+    kickBtn.addEventListener("click", async () => {
+      if (!selectedUser?.id) return;
+      const res = await fetch(
+        `/api/mod/sobe/${encodeURIComponent(slug)}/izbaci/${selectedUser.id}`,
+        { method: "POST", credentials: "same-origin" }
+      );
+      const data = await res.json().catch(() => ({}));
+      kmStatus.hidden = false;
+      if (!res.ok || !data.ok) {
+        kmStatus.textContent = data.error || "Greška pri izbacivanju.";
+        return;
+      }
+      kmStatus.style.color = "#0a5a2b";
+      kmStatus.textContent = `${selectedUser.nadimak} je izbačen iz sobe.`;
+      await loadRoom();
+    });
+    actions.appendChild(kickBtn);
+  }
+
+  function openUserModal(user) {
+    ensureKickButton();
+    selectedUser = user;
+    if (!modalEl) return;
+
+    kmNadimak.textContent = user.nadimak;
+    kmAvatar.src = user.avatar || FALLBACK_AVATAR;
+    kmIme.textContent = user.ime || user.nadimak;
+    const statusLabel = user.aktivan_u_sobi ? "aktivan" : "neaktivan";
+    kmMeta.textContent = user.je_gost
+      ? `Gost • ${statusLabel}`
+      : `ID #${user.id} • uloga: ${user.uloga} • ${statusLabel}`;
+
+    kmDmLink.hidden = Boolean(user.je_gost || !me);
+    if (!user.je_gost && user.id) {
+      kmDmLink.href = `/moje_poruke/?peer=${user.id}`;
+    }
+
+    kmStatus.hidden = true;
+    kmStatus.style.color = "";
+
+    const isAdmin = me && me.uloga === "admin";
+    const isModOrAdmin = me && ["admin", "moderator"].includes(me.uloga);
+    const canPromote = isAdmin && !user.je_gost && user.uloga === "korisnik" && user.id !== me.id;
+    kmModBtn.hidden = !canPromote;
+
+    if (kickBtn) {
+      kickBtn.hidden = !(isModOrAdmin && !user.je_gost && user.id !== me.id && user.uloga !== "admin");
+    }
+
+    modalEl.hidden = false;
+  }
+
+  kmClose?.addEventListener("click", () => {
+    modalEl.hidden = true;
+    selectedUser = null;
+  });
+
+  modalEl?.addEventListener("click", (e) => {
+    if (e.target === modalEl) {
+      modalEl.hidden = true;
+      selectedUser = null;
+    }
+  });
+
+  kmModBtn?.addEventListener("click", async () => {
+    if (!selectedUser?.id) return;
+    const res = await fetch(`/api/admin/korisnici/${selectedUser.id}/moderator`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ soba_slug: slug }),
+    });
+    const data = await res.json().catch(() => ({}));
+    kmStatus.hidden = false;
+    if (!res.ok || !data.ok) {
+      kmStatus.textContent = data.error || "Greška pri dodeli uloge.";
+      return;
+    }
+    selectedUser.uloga = "moderator";
+    kmModBtn.hidden = true;
+    kmStatus.style.color = "#0a5a2b";
+    kmStatus.textContent = `${selectedUser.nadimak} je sada moderator sobe ${slug}.`;
+    await loadRoom();
+  });
+
+  function renderMessage(m) {
+    const item = document.createElement("article");
+    item.className = "soba-poruka";
+
+    const head = document.createElement("div");
+    head.className = "soba-poruka-head";
+
+    const autorBtn = document.createElement("button");
+    autorBtn.type = "button";
+    autorBtn.className = "soba-autor-btn";
+    autorBtn.innerHTML = `<img src="${m.avatar || FALLBACK_AVATAR}" alt="" referrerpolicy="no-referrer"><span>${m.nadimak}</span>`;
+    autorBtn.addEventListener("click", () =>
+      openUserModal({
+        id: m.posiljalac_id,
+        nadimak: m.nadimak,
+        ime: m.nadimak,
+        avatar: m.avatar,
+        uloga: m.uloga,
+        je_gost: false,
+        aktivan_u_sobi: true,
+      })
+    );
+    head.appendChild(autorBtn);
+
+    if (m.uloga === "admin" || m.uloga === "moderator") {
+      const badge = document.createElement("span");
+      badge.className = `soba-bedz ${m.uloga}`;
+      badge.textContent = m.uloga;
+      head.appendChild(badge);
+    }
+
+    const time = document.createElement("small");
+    time.textContent = String(m.poslato_at || "").slice(11, 16);
+    head.appendChild(time);
+
+    if (me && m.posiljalac_id !== me.id) {
+      const repBtn = document.createElement("button");
+      repBtn.type = "button";
+      repBtn.textContent = "Prijavi";
+      repBtn.style.marginLeft = "8px";
+      repBtn.style.fontSize = "11px";
+      repBtn.addEventListener("click", async () => {
+        const razlog = prompt("Zašto prijavljuješ ovu poruku?");
+        if (!razlog || !razlog.trim()) return;
+        const res = await fetch("/api/prijave", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            poruka_id: m.id,
+            soba_slug: slug,
+            prijavljeni_id: m.posiljalac_id,
+            razlog: razlog.trim(),
+            sadrzaj_snapshot: m.sadrzaj_tekst || `[${m.vrsta}]`,
+          }),
+        });
+        alert(res.ok ? "Prijava je poslata na /zahtevi-za-prijavu/." : "Greška pri slanju prijave.");
+      });
+      head.appendChild(repBtn);
+    }
+
+    item.appendChild(head);
+
+    if (m.vrsta === "nalepnica") {
+      const img = document.createElement("img");
+      img.src = m.media_url;
+      img.alt = "Nalepnica";
+      img.referrerPolicy = "no-referrer";
+      img.style.width = "112px";
+      img.style.height = "112px";
+      img.style.objectFit = "contain";
+      item.appendChild(img);
+    } else if (m.vrsta === "audio") {
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.src = m.media_url;
+      item.appendChild(audio);
+    } else if (m.vrsta === "video") {
+      const video = document.createElement("video");
+      video.controls = true;
+      video.preload = "metadata";
+      video.src = m.media_url;
+      video.style.maxWidth = "300px";
+      video.style.borderRadius = "8px";
+      item.appendChild(video);
+    } else {
+      const p = document.createElement("p");
+      p.className = "soba-poruka-tekst";
+      p.textContent = m.sadrzaj_tekst || "";
+      item.appendChild(p);
+    }
+
+    porukeEl.appendChild(item);
+  }
+
+  function applyRoomData(data) {
+    ensureKickButton();
+    me = data.me || null;
+    guest = data.guest || null;
+
+    if (napomenaEl) napomenaEl.hidden = Boolean(me);
+    if (nazivEl && data.soba) nazivEl.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${data.soba.naziv}`;
+    if (opisEl && data.soba) {
+      opisEl.textContent = me
+        ? `${data.soba.opis || "Javni čet"} • ${me.nadimak}`
+        : `${data.soba.opis || "Javni čet"} • ${guest?.nadimak || "Gost"}`;
+    }
+
+    porukeEl.innerHTML = "";
+    for (const m of data.poruke || []) renderMessage(m);
+    porukeEl.scrollTop = porukeEl.scrollHeight;
+
+    const clanovi = data.clanovi || [];
+    const aktivniCount = clanovi.filter((c) => c.aktivan_u_sobi).length;
+    if (brojClanovaEl) brojClanovaEl.textContent = String(aktivniCount);
+
+    clanoviEl.innerHTML = "";
+    for (const c of clanovi) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "soba-clan-btn";
+      const statusText = c.aktivan_u_sobi ? "aktivan" : "neaktivan";
+      const statusClass = c.aktivan_u_sobi ? "is-active" : "is-idle";
+      const tag = c.je_gost ? "gost" : c.uloga;
+      btn.innerHTML = `
+        <img src="${c.avatar || FALLBACK_AVATAR}" alt="" referrerpolicy="no-referrer">
+        <span style="display:flex;flex-direction:column;min-width:0;">
+          <span>${c.nadimak}</span>
+          <small class="soba-status ${statusClass}">${statusText} • ${tag}</small>
+        </span>
+      `;
+      btn.addEventListener("click", () => openUserModal(c));
+      clanoviEl.appendChild(btn);
+    }
+
+    const aside = document.querySelector("aside.soba-clanovi");
+    if (aside) {
+      let linkEl = document.getElementById("soba-zahtevi-link");
+      const canSeeReports = me && ["admin", "moderator"].includes(me.uloga);
+      if (canSeeReports && !linkEl) {
+        linkEl = document.createElement("a");
+        linkEl.id = "soba-zahtevi-link";
+        linkEl.href = "/zahtevi-za-prijavu/";
+        linkEl.className = "soba-btn";
+        linkEl.style.display = "block";
+        linkEl.style.margin = "10px";
+        linkEl.style.textAlign = "center";
+        linkEl.textContent = "Zahtevi za prijavu";
+        aside.appendChild(linkEl);
+      } else if (linkEl) {
+        linkEl.hidden = !canSeeReports;
+      }
+    }
+  }
+
+  function hydrateRoomFromSsr() {
+    const el = document.getElementById("room-ssr-data");
+    if (!el) return false;
+    try {
+      const data = JSON.parse(el.textContent || "{}");
+      if (!data?.ok) return false;
+      applyRoomData(data);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function sendRoomMessage(payload) {
+    const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) await loadRoom();
+  }
+
+  async function uploadMedia(blobOrFile, filename) {
+    const fd = new FormData();
+    fd.append("file", blobOrFile, filename);
+    const res = await fetch("/api/upload-media", { method: "POST", credentials: "same-origin", body: fd });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.url || null;
+  }
+
+  async function loadRoom() {
+    const res = await fetch(`/api/sobe/${encodeURIComponent(slug)}/poruke`, {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data?.ok) applyRoomData(data);
+  }
+
+  textarea?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      form?.requestSubmit();
+    }
+  });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const tekst = textarea.value.trim();
+    if (!tekst) return;
+    textarea.value = "";
+    await sendRoomMessage({ vrsta: "tekst", sadrzaj_tekst: tekst });
+  });
+
+  stickerBtn?.addEventListener("click", () => {
+    stickerTray.hidden = !stickerTray.hidden;
+  });
+
+  stickerTray?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-sticker]");
+    if (!btn) return;
+    stickerTray.hidden = true;
+    await sendRoomMessage({ vrsta: "nalepnica", media_url: btn.dataset.sticker });
+  });
+
+  recordBtn?.addEventListener("click", async () => {
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+      recordBtn.classList.remove("recording");
+      return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(audioChunks, { type: "audio/webm" });
+      const url = await uploadMedia(blob, `soba-glas-${Date.now()}.webm`);
+      if (url) await sendRoomMessage({ vrsta: "audio", media_url: url });
+    };
+    mediaRecorder.start();
+    recordBtn.classList.add("recording");
+  });
+
+  videoInput?.addEventListener("change", async () => {
+    const file = videoInput.files?.[0];
+    if (!file) return;
+    const url = await uploadMedia(file, file.name || `soba-video-${Date.now()}.mp4`);
+    if (url) await sendRoomMessage({ vrsta: "video", media_url: url });
+    videoInput.value = "";
+  });
+
+  const heartbeatTimer = setInterval(() => {
+    loadRoom();
+  }, 20000);
+
+  function leaveRoom() {
+    const url = `/api/sobe/${encodeURIComponent(slug)}/napusti`;
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(url, new Blob([], { type: "application/octet-stream" }));
+    } else {
+      fetch(url, { method: "POST", credentials: "same-origin", keepalive: true }).catch(() => {});
+    }
+  }
+
+  window.addEventListener("pagehide", () => {
+    clearInterval(heartbeatTimer);
+    leaveRoom();
+  });
+
+  if (!hydrateRoomFromSsr()) {
+    loadRoom();
+  }
+})();

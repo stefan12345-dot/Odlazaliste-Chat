@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odlutalište Chat - PRIJAVI SE
+    </title>
+    <link rel="stylesheet" href="../style.css">
+      <link rel="icon" href="https://img.glittergfx.com/pixel/love/7Gba-heart-with-wings.gif">
+</head>
+<body>
+
+    <div class="marquee">
+    <div class="marquee-content">
+        <img src="https://img.glittergfx.com/gifs/cartoons/1TAq-kitty-marie.gif" alt="">
+        <span>Dobrodošli na Odlutalište Chat! Mesto za druženje, upoznavanje i zabavu! SVI STE DOBROSOŠLI U SVAKO VREME !!!</span>
+        <img src="https://img.glittergfx.com/gifs/love/WbT-awesome-rainbow-scribbly-heart.gif">
+    </div>
+</div>
+
+
+<header>
+
+  <div class="logo">
+
+    <a href="/">
+
+   <img src="https://www.gigaglitters.com/g/0dwfq44fdqy.gif" width="458" height="82" alt="Odlutalište chat glitter">
+  
+    </a>
+
+  </div>
+
+  
+
+  <div class="smajli">
+
+ <img src="https://img.glittergfx.com/gifs/cute/1uBX-smile.gif" alt="Zdravoo">
+
+</div>
+
+
+</header>
+
+<nav>
+
+<a href="/">Početna</a>
+
+<a href="/javne_sobe/">Sobe</a>
+
+<a href="/javan_blog/">Blog</a>
+
+<a href="/aktivni_korisnici/">Aktivni korisnici</a>
+
+<a href="/moje_poruke/">Moje poruke</a>
+
+<a href="/pravila/">Pravila bontona</a>
+
+<a href="/prijavi_se/">Prijavi se</a>
+
+<a href="/registruj_se/">Registruj se</a>
+
+</nav>
+
+<main class="main2">
+
+    <div class="grupa">
+
+<label for="username or id">Nadimak ili ID</label>
+
+<input type="text" class="login_id" placeholder="Unesi...">
+
+</div>
+
+
+<div class="grupa">
+
+    <label for="password">Šifra</label>
+
+    <input type="password" id="password" placeholder="Unesi...">
+
+
+</div>
+
+<div class="button">
+    
+<button type="submit">Prijavi se</button>
+
+</div>
+    
+</main>
+   
+</body>
+
+ <script>
+  const mainEl = document.querySelector("main.main2");
+  const btnEl = mainEl?.querySelector("button[type='submit']");
+
+  const msgEl = document.createElement("p");
+  msgEl.id = "login-poruka";
+  msgEl.style.marginTop = "10px";
+  msgEl.style.fontWeight = "bold";
+  mainEl?.appendChild(msgEl);
+
+  btnEl?.addEventListener("click", async (e) => {
+    e.preventDefault();
+
+    const inputEl =
+      document.getElementById("login_id") ||
+      mainEl?.querySelector("input[type='text']");
+    const nadimak = inputEl?.value.trim() || "";
+    const sifra = document.getElementById("password")?.value || "";
+
+    if (!nadimak || !sifra) {
+      msgEl.textContent = "Unesi nadimak (ili ID) i šifru.";
+      msgEl.style.color = "#9e1b1b";
+      return;
+    }
+
+    msgEl.textContent = "Prijavljujem...";
+    msgEl.style.color = "#06457a";
+
+    try {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nadimak, sifra }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        msgEl.textContent = data.error || "Prijava nije uspela.";
+        msgEl.style.color = "#9e1b1b";
+        return;
+      }
+
+      localStorage.setItem("odlutaliste_user", JSON.stringify(data.user));
+      msgEl.textContent = `Dobrodošao nazad, ${data.user.nadimak}! Prebacujem na sobe...`;
+      msgEl.style.color = "#0a5a2b";
+
+      setTimeout(() => {
+        window.location.href = "/javne_sobe/";
+      }, 700);
+    } catch {
+      msgEl.textContent = "Nema veze sa serverom. Proveri da li radi npm start.";
+      msgEl.style.color = "#9e1b1b";
+    }
+  });
+</script>
+<script src="/script.js"></script>
+</html>

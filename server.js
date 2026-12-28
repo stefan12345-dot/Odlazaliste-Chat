@@ -1,0 +1,1086 @@
+import "dotenv/config";
+import express from "express";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createClient } from "@libsql/client";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = Number(process.env.PORT || 5500);
+
+const DEFAULT_AVATAR =
+  "https://img.magnific.com/free-vector/user-blue-gradient_78370-4692.jpg?semt=ais_hybrid&w=740&q=80";
+const GUEST_AVATAR = DEFAULT_AVATAR;
+const UPLOAD_DIR = path.join(__dirname, "uploads", "poruke");
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+
+const turso = createClient({
+  url: process.env.TURSO_DATABASE_URL,
+  authToken: process.env.TURSO_AUTH_TOKEN,
+});
+
+const SESSION_SECRET =
+  process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+const COOKIE_NAME = "odlutaliste_sid";
+const GUEST_COOKIE_NAME = "odlutaliste_guest_sid";
+const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
+const GUEST_MAX_AGE_SEC = 60 * 60 * 24;
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+const MESECI = {
+  Januar: "01", Februar: "02", Mart: "03", April: "04", Maj: "05", Jun: "06",
+  Jul: "07", Avgust: "08", Septembar: "09", Oktobar: "10", Novembar: "11", Decembar: "12",
+};
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, originalHex] = String(stored || "").split(":");
+  if (!salt || !originalHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const original = Buffer.from(originalHex, "hex");
+  if (derived.length !== original.length) return false;
+  return crypto.timingSafeEqual(derived, original);
+}
+
+function buildBirthDate(dan, mesec, godina) {
+  const m = MESECI[mesec] || String(mesec || "").padStart(2, "0");
+  const d = String(dan || "").padStart(2, "0");
+  const y = String(godina || "");
+  if (!/^\d{4}$/.test(y) || !/^\d{2}$/.test(m) || !/^\d{2}$/.test(d)) return null;
+  const iso = `${y}-${m}-${d}`;
+  const dt = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt.toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || "";
+  const out = {};
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req) {
+  return req.secure || String(req.headers["x-forwarded-proto"] || "").toLowerCase() === "https";
+}
+
+function signSession(payloadObj) {
+  const payload = Buffer.from(JSON.stringify(payloadObj)).toString("base64url");
+  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifySession(token) {
+  if (!token || !token.includes(".")) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!data.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function setSessionCookie(req, res, userId) {
+  const token = signSession({ uid: Number(userId), exp: Date.now() + SESSION_MAX_AGE_SEC * 1000 });
+  const secure = isHttpsRequest(req) ? "; Secure" : "";
+  res.setHeader(
+    "Set-Cookie",
+    `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_SEC}${secure}`
+  );
+}
+
+function clearSessionCookie(req, res) {
+  const secure = isHttpsRequest(req) ? "; Secure" : "";
+  res.setHeader("Set-Cookie", `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`);
+}
+
+function getOrCreateGuest(req, res) {
+  const cookies = parseCookies(req);
+  const existing = verifySession(cookies[GUEST_COOKIE_NAME]);
+  if (existing?.gid) {
+    return {
+      guestId: String(existing.gid),
+      nadimak: String(existing.gnick || `Gost_${String(existing.gid).slice(0, 4)}`),
+    };
+  }
+  const gid = crypto.randomBytes(6).toString("hex");
+  const gnick = `Gost_${gid.slice(0, 4)}`;
+  const token = signSession({ gid, gnick, exp: Date.now() + GUEST_MAX_AGE_SEC * 1000 });
+  const secure = isHttpsRequest(req) ? "; Secure" : "";
+  res.append(
+    "Set-Cookie",
+    `${GUEST_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${GUEST_MAX_AGE_SEC}${secure}`
+  );
+  return { guestId: gid, nadimak: gnick };
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function normalizePair(a, b) {
+  const x = Number(a);
+  const y = Number(b);
+  return x < y ? [x, y] : [y, x];
+}
+
+function sanitizeSlug(raw) {
+  return String(raw || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+}
+
+function isSuspendedUntil(suspendovanDo) {
+  if (!suspendovanDo) return false;
+  const dt = new Date(`${String(suspendovanDo).replace(" ", "T")}Z`);
+  return !Number.isNaN(dt.getTime()) && dt > new Date();
+}
+
+async function getSessionUser(req) {
+  const cookies = parseCookies(req);
+  const session = verifySession(cookies[COOKIE_NAME]);
+  if (!session?.uid) return null;
+
+  const found = await turso.execute({
+    sql: `
+      SELECT id, ime, nadimak, uloga, aktivan, avatar_url, suspendovan_do, opomene
+      FROM korisnici
+      WHERE id = ?
+      LIMIT 1
+    `,
+    args: [session.uid],
+  });
+  if (found.rows.length === 0 || !Number(found.rows[0].aktivan)) return null;
+
+  const u = found.rows[0];
+  if (isSuspendedUntil(u.suspendovan_do)) return null;
+
+  return {
+    id: Number(u.id),
+    ime: u.ime,
+    nadimak: u.nadimak,
+    uloga: u.uloga,
+    avatar: u.avatar_url || DEFAULT_AVATAR,
+    suspendovan_do: u.suspendovan_do || null,
+    opomene: Number(u.opomene || 0),
+  };
+}
+
+async function canModerateRoom(user, slug) {
+  if (!user) return false;
+  if (user.uloga === "admin") return true;
+  if (user.uloga !== "moderator" || !slug) return false;
+
+  const found = await turso.execute({
+    sql: "SELECT 1 FROM soba_moderatori WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+    args: [slug, user.id],
+  });
+  return found.rows.length > 0;
+}
+
+function injectNavUser(html, user) {
+  if (!user) {
+    return html
+      .replace(/<a[^>]*href="\/moje_poruke\/"[^>]*>.*?<\/a>/gi, "")
+      .replace(/<a[^>]*href="\/zahtevi-za-prijavu\/"[^>]*>.*?<\/a>/gi, "");
+  }
+
+  let out = html;
+  if (!["admin", "moderator"].includes(user.uloga)) {
+    out = out.replace(/<a[^>]*href="\/zahtevi-za-prijavu\/"[^>]*>.*?<\/a>/gi, "");
+  }
+
+  const profileHtml = `
+    <div class="nav-profil">
+      <button type="button" class="nav-profil-btn" aria-expanded="false">
+        <img class="nav-avatar" src="${escapeHtml(user.avatar)}" alt="Profilna slika: ${escapeHtml(user.nadimak)}" referrerpolicy="no-referrer">
+        <span class="nav-ime">${escapeHtml(user.nadimak)}</span>
+      </button>
+      <div class="nav-dropdown">
+        <a href="/podesavanja/" class="nav-dropdown-item">Podešavanja</a>
+        <button type="button" class="nav-dropdown-item nav-dropdown-logout" data-logout>Odjavi se</button>
+      </div>
+    </div>
+  `;
+
+  return out
+    .replace(/<a[^>]*href="\/prijavi_se\/"[^>]*>.*?<\/a>/gi, "")
+    .replace(/<a[^>]*href="\/registruj_se\/"[^>]*>.*?<\/a>/gi, "")
+    .replace(/<\/nav>/i, `${profileHtml}\n</nav>`);
+}
+
+async function buildInboxInitialState(userId) {
+  if (!userId) {
+    return { meId: null, razgovori: [], activePeer: null, poruke: [] };
+  }
+
+  const rows = await turso.execute({
+    sql: `
+      SELECT
+        r.id AS razgovor_id,
+        r.poslednja_poruka_at,
+        CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END AS peer_id,
+        k.nadimak AS peer_nadimak,
+        k.avatar_url AS peer_avatar,
+        (
+          SELECT p.vrsta || ':' || COALESCE(p.sadrzaj_tekst, '')
+          FROM privatne_poruke p
+          WHERE p.razgovor_id = r.id
+          ORDER BY p.id DESC
+          LIMIT 1
+        ) AS poslednja_raw
+      FROM razgovori r
+      JOIN korisnici k
+        ON k.id = CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END
+      WHERE r.korisnik_1_id = ? OR r.korisnik_2_id = ?
+      ORDER BY COALESCE(r.poslednja_poruka_at, r.kreirano_at) DESC, r.id DESC
+    `,
+    args: [userId, userId, userId, userId],
+  });
+
+  const razgovori = rows.rows.map((r) => ({
+    id: Number(r.razgovor_id),
+    peer_id: Number(r.peer_id),
+    nadimak: r.peer_nadimak,
+    avatar: r.peer_avatar || DEFAULT_AVATAR,
+    poslednja_raw: r.poslednja_raw || "",
+    poslednja_poruka_at: r.poslednja_poruka_at,
+  }));
+
+  if (razgovori.length === 0) {
+    return { meId: userId, razgovori: [], activePeer: null, poruke: [] };
+  }
+
+  const first = razgovori[0];
+  const [k1, k2] = normalizePair(userId, first.peer_id);
+  const conv = await turso.execute({
+    sql: "SELECT id FROM razgovori WHERE korisnik_1_id = ? AND korisnik_2_id = ? LIMIT 1",
+    args: [k1, k2],
+  });
+
+  let poruke = [];
+  if (conv.rows.length > 0) {
+    const razgovorId = Number(conv.rows[0].id);
+    const msgs = await turso.execute({
+      sql: `
+        SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at
+        FROM privatne_poruke
+        WHERE razgovor_id = ?
+        ORDER BY id ASC
+      `,
+      args: [razgovorId],
+    });
+
+    await turso.execute({
+      sql: "UPDATE privatne_poruke SET procitano = 1 WHERE razgovor_id = ? AND primalac_id = ?",
+      args: [razgovorId, userId],
+    });
+
+    poruke = msgs.rows.map((m) => ({
+      id: Number(m.id),
+      posiljalac_id: Number(m.posiljalac_id),
+      primalac_id: Number(m.primalac_id),
+      vrsta: m.vrsta,
+      sadrzaj_tekst: m.sadrzaj_tekst,
+      media_url: m.media_url,
+      procitano: Number(m.procitano),
+      poslato_at: m.poslato_at,
+    }));
+  }
+
+  return {
+    meId: userId,
+    razgovori,
+    activePeer: { id: first.peer_id, nadimak: first.nadimak, avatar: first.avatar },
+    poruke,
+  };
+}
+
+function injectInboxState(html, state) {
+  const safeJson = JSON.stringify(state).replace(/</g, "\\u003c");
+  const scriptTag = `<script id="inbox-ssr-data" type="application/json">${safeJson}</script>`;
+  if (/<\/body>/i.test(html)) {
+    return html.replace(/<\/body>/i, `${scriptTag}\n</body>`);
+  }
+  return `${html}\n${scriptTag}`;
+}
+
+let lastPresenceCleanupAt = 0;
+
+async function buildRoomState(slug, req, res, preloadedUser = undefined) {
+  const sobaRes = await turso.execute({
+    sql: "SELECT slug, naziv, opis FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1",
+    args: [slug],
+  });
+  if (sobaRes.rows.length === 0) return null;
+
+  const me = preloadedUser !== undefined ? preloadedUser : await getSessionUser(req);
+  let guest = null;
+
+  const presencePromise = me
+    ? turso.execute({
+        sql: `
+          INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at)
+          VALUES (?, ?, datetime('now'))
+          ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')
+        `,
+        args: [slug, me.id],
+      })
+    : (() => {
+        guest = getOrCreateGuest(req, res);
+        return turso.execute({
+          sql: `
+            INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at)
+            VALUES (?, ?, ?, datetime('now'))
+            ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')
+          `,
+          args: [slug, guest.guestId, guest.nadimak],
+        });
+      })();
+
+  const now = Date.now();
+  if (now - lastPresenceCleanupAt > 60_000) {
+    lastPresenceCleanupAt = now;
+    await Promise.all([
+      presencePromise,
+      turso.execute({ sql: "DELETE FROM soba_prisustvo WHERE soba_slug = ? AND vidjen_at < datetime('now', '-5 minutes')", args: [slug] }),
+      turso.execute({ sql: "DELETE FROM soba_gosti_prisustvo WHERE soba_slug = ? AND vidjen_at < datetime('now', '-5 minutes')", args: [slug] }),
+    ]);
+  } else {
+    await presencePromise;
+  }
+
+  const [msgs, clanoviRows, gostiRows] = await Promise.all([
+    turso.execute({
+      sql: `
+        SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
+               k.nadimak, k.avatar_url, k.uloga
+        FROM soba_poruke p
+        JOIN korisnici k ON k.id = p.posiljalac_id
+        WHERE p.soba_slug = ?
+        ORDER BY p.id DESC
+        LIMIT 120
+      `,
+      args: [slug],
+    }),
+    turso.execute({
+      sql: `
+        SELECT k.id, k.ime, k.nadimak, k.avatar_url, k.uloga,
+               CASE WHEN sp.vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
+        FROM soba_prisustvo sp
+        JOIN korisnici k ON k.id = sp.korisnik_id
+        WHERE sp.soba_slug = ? AND k.aktivan = 1
+        ORDER BY aktivan_u_sobi DESC, CASE k.uloga WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, k.nadimak ASC
+      `,
+      args: [slug],
+    }),
+    turso.execute({
+      sql: `
+        SELECT guest_id, nadimak,
+               CASE WHEN vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
+        FROM soba_gosti_prisustvo
+        WHERE soba_slug = ?
+        ORDER BY aktivan_u_sobi DESC, nadimak ASC
+      `,
+      args: [slug],
+    }),
+  ]);
+
+  const clanovi = [
+    ...clanoviRows.rows.map((c) => ({
+      id: Number(c.id),
+      ime: c.ime,
+      nadimak: c.nadimak,
+      avatar: c.avatar_url || DEFAULT_AVATAR,
+      uloga: c.uloga,
+      je_gost: false,
+      aktivan_u_sobi: Boolean(Number(c.aktivan_u_sobi)),
+    })),
+    ...gostiRows.rows.map((g) => ({
+      id: null,
+      guest_id: g.guest_id,
+      ime: "Gost",
+      nadimak: g.nadimak,
+      avatar: GUEST_AVATAR,
+      uloga: "gost",
+      je_gost: true,
+      aktivan_u_sobi: Boolean(Number(g.aktivan_u_sobi)),
+    })),
+  ];
+
+  return {
+    ok: true,
+    me: me ? { id: me.id, uloga: me.uloga, nadimak: me.nadimak } : null,
+    guest: guest ? { nadimak: guest.nadimak } : null,
+    soba: sobaRes.rows[0],
+    poruke: msgs.rows.reverse().map((m) => ({
+      id: Number(m.id),
+      posiljalac_id: Number(m.posiljalac_id),
+      nadimak: m.nadimak,
+      avatar: m.avatar_url || DEFAULT_AVATAR,
+      uloga: m.uloga,
+      vrsta: m.vrsta,
+      sadrzaj_tekst: m.sadrzaj_tekst,
+      media_url: m.media_url,
+      poslato_at: m.poslato_at,
+    })),
+    clanovi,
+  };
+}
+
+function injectRoomState(html, state) {
+  const safeJson = JSON.stringify(state).replace(/</g, "\\u003c");
+  const scriptTag = `<script id="room-ssr-data" type="application/json">${safeJson}</script>`;
+  if (/<\/body>/i.test(html)) {
+    return html.replace(/<\/body>/i, `${scriptTag}\n</body>`);
+  }
+  return `${html}\n${scriptTag}`;
+}
+
+async function initDb() {
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS korisnici (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ime TEXT NOT NULL,
+      nadimak TEXT NOT NULL UNIQUE,
+      datum_rodjenja TEXT NOT NULL,
+      sifra_hash TEXT NOT NULL,
+      avatar_url TEXT,
+      uloga TEXT NOT NULL DEFAULT 'korisnik' CHECK (uloga IN ('korisnik', 'moderator', 'admin')),
+      aktivan INTEGER NOT NULL DEFAULT 1,
+      suspendovan_do TEXT,
+      opomene INTEGER NOT NULL DEFAULT 0,
+      kreirano_at TEXT NOT NULL DEFAULT (datetime('now')),
+      poslednja_prijava TEXT
+    )
+  `);
+
+  try { await turso.execute("ALTER TABLE korisnici ADD COLUMN avatar_url TEXT"); } catch {}
+  try { await turso.execute("ALTER TABLE korisnici ADD COLUMN suspendovan_do TEXT"); } catch {}
+  try { await turso.execute("ALTER TABLE korisnici ADD COLUMN opomene INTEGER NOT NULL DEFAULT 0"); } catch {}
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS razgovori (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      korisnik_1_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      korisnik_2_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      kreirano_at TEXT NOT NULL DEFAULT (datetime('now')),
+      poslednja_poruka_at TEXT,
+      CHECK (korisnik_1_id < korisnik_2_id),
+      UNIQUE (korisnik_1_id, korisnik_2_id)
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS privatne_poruke (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      razgovor_id INTEGER NOT NULL REFERENCES razgovori(id) ON DELETE CASCADE,
+      posiljalac_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      primalac_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      vrsta TEXT NOT NULL DEFAULT 'tekst' CHECK (vrsta IN ('tekst', 'audio', 'video', 'nalepnica')),
+      sadrzaj_tekst TEXT,
+      media_url TEXT,
+      trajanje_sek INTEGER,
+      procitano INTEGER NOT NULL DEFAULT 0,
+      poslato_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS sobe (
+      slug TEXT PRIMARY KEY,
+      naziv TEXT NOT NULL,
+      opis TEXT,
+      aktivan INTEGER NOT NULL DEFAULT 1
+    )
+  `);
+
+  await turso.execute(`
+    INSERT OR IGNORE INTO sobe (slug, naziv, opis) VALUES
+      ('glavna', 'Glavna soba', 'Glavni javni čet za druženje i ćaskanje'),
+      ('muzika', 'Muzika', 'Preporuke, plejliste i priča o muzici'),
+      ('igre', 'Igre', 'Gejming, turniri i timovi'),
+      ('nocna', 'Noćna smena', 'Za one koji su budni kasno')
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_moderatori (
+      soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
+      korisnik_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      PRIMARY KEY (soba_slug, korisnik_id)
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_poruke (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
+      posiljalac_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      vrsta TEXT NOT NULL DEFAULT 'tekst' CHECK (vrsta IN ('tekst', 'audio', 'video', 'nalepnica')),
+      sadrzaj_tekst TEXT,
+      media_url TEXT,
+      poslato_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_prisustvo (
+      soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
+      korisnik_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      vidjen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (soba_slug, korisnik_id)
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS soba_gosti_prisustvo (
+      soba_slug TEXT NOT NULL REFERENCES sobe(slug) ON DELETE CASCADE,
+      guest_id TEXT NOT NULL,
+      nadimak TEXT NOT NULL,
+      vidjen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (soba_slug, guest_id)
+    )
+  `);
+
+  await turso.execute(`
+    CREATE TABLE IF NOT EXISTS prijave (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      poruka_id INTEGER,
+      soba_slug TEXT,
+      prijavio_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      prijavljeni_id INTEGER NOT NULL REFERENCES korisnici(id) ON DELETE CASCADE,
+      razlog TEXT NOT NULL,
+      sadrzaj_snapshot TEXT,
+      status TEXT NOT NULL DEFAULT 'otvorena' CHECK (status IN ('otvorena', 'opomena', 'suspendovan', 'obrisan', 'odbacena')),
+      resio_id INTEGER REFERENCES korisnici(id) ON DELETE SET NULL,
+      napomena_admina TEXT,
+      kreirano_at TEXT NOT NULL DEFAULT (datetime('now')),
+      reseno_at TEXT
+    )
+  `);
+}
+
+async function renderRoomPage(req, res, next) {
+  try {
+    const slug = sanitizeSlug(req.params.slug);
+    if (!slug) return next();
+
+    const fullPath = path.join(__dirname, "sobe", "index.html");
+    const [rawHtml, user] = await Promise.all([
+      fs.readFile(fullPath, "utf8"),
+      getSessionUser(req).catch(() => null),
+    ]);
+
+    const roomState = await buildRoomState(slug, req, res, user).catch(() => null);
+    const htmlWithSlug = rawHtml.replace(/data-soba="[^"]*"/, `data-soba="${escapeHtml(slug)}"`);
+    const withNav = injectNavUser(htmlWithSlug, user);
+    const payload = roomState || { ok: false, slug, poruke: [], clanovi: [] };
+
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Room-Ssr", "1");
+    res.type("html").send(injectRoomState(withNav, payload));
+  } catch (err) {
+    if (err?.code === "ENOENT") return next();
+    next(err);
+  }
+}
+
+app.get("/moje_poruke/", async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) return res.redirect("/prijavi_se/");
+
+    const fullPath = path.join(__dirname, "moje_poruke", "index.html");
+    const [rawHtml, initialState] = await Promise.all([
+      fs.readFile(fullPath, "utf8"),
+      buildInboxInitialState(user.id),
+    ]);
+
+    res.setHeader("Cache-Control", "no-store");
+    const withNav = injectNavUser(rawHtml, user);
+    res.type("html").send(injectInboxState(withNav, initialState));
+  } catch (err) {
+    if (err?.code === "ENOENT") return next();
+    next(err);
+  }
+});
+
+app.get("/zahtevi-za-prijavu/", async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) return res.redirect("/prijavi_se/");
+    if (!["admin", "moderator"].includes(user.uloga)) return res.redirect("/");
+
+    const fullPath = path.join(__dirname, "zahtevi-za-prijavu", "index.html");
+    const rawHtml = await fs.readFile(fullPath, "utf8");
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(injectNavUser(rawHtml, user));
+  } catch (err) {
+    if (err?.code === "ENOENT") return next();
+    next(err);
+  }
+});
+
+const PAGE_ROUTES = [
+  ["/", "index.html"],
+  ["/javne_sobe/", "javne_sobe/index.html"],
+  ["/javan_blog/", "javan_blog/index.html"],
+  ["/aktivni_korisnici/", "aktivni_korisnici/index.html"],
+  ["/pravila/", "pravila/index.html"],
+  ["/prijavi_se/", "prijavi_se/index.html"],
+  ["/registruj_se/", "registruj_se/index.html"],
+  ["/podesavanja/", "podesavanja/index.html"],
+];
+
+for (const [route, relFile] of PAGE_ROUTES) {
+  app.get(route, async (req, res, next) => {
+    try {
+      const fullPath = path.join(__dirname, relFile);
+      const [rawHtml, user] = await Promise.all([fs.readFile(fullPath, "utf8"), getSessionUser(req)]);
+      res.setHeader("Cache-Control", "no-store");
+      res.type("html").send(injectNavUser(rawHtml, user));
+    } catch (err) {
+      if (err?.code === "ENOENT") return next();
+      next(err);
+    }
+  });
+}
+
+app.get("/sobe/:slug/", renderRoomPage);
+app.get("/javne_sobe/:slug/", renderRoomPage);
+
+app.use(express.static(__dirname));
+
+app.post("/api/register", async (req, res) => {
+  try {
+    const ime = String(req.body.ime || "").trim();
+    const nadimak = String(req.body.nadimak || "").trim();
+    const sifra = String(req.body.sifra || "");
+    const datumRodjenja = buildBirthDate(req.body.dan, req.body.mesec, req.body.godina);
+    if (!ime || !nadimak || !sifra || !datumRodjenja) return res.status(400).json({ ok: false, error: "Popuni sva polja ispravno." });
+    if (nadimak.length < 2 || nadimak.length > 30) return res.status(400).json({ ok: false, error: "Nadimak mora imati 2–30 karaktera." });
+    if (sifra.length < 6) return res.status(400).json({ ok: false, error: "Šifra mora imati bar 6 karaktera." });
+
+    const exists = await turso.execute({ sql: "SELECT id FROM korisnici WHERE lower(nadimak) = lower(?) LIMIT 1", args: [nadimak] });
+    if (exists.rows.length > 0) return res.status(409).json({ ok: false, error: "Taj nadimak je već zauzet." });
+
+    const inserted = await turso.execute({
+      sql: "INSERT INTO korisnici (ime, nadimak, datum_rodjenja, sifra_hash, avatar_url) VALUES (?, ?, ?, ?, ?)",
+      args: [ime, nadimak, datumRodjenja, hashPassword(sifra), DEFAULT_AVATAR],
+    });
+    const newId = Number(inserted.lastInsertRowid);
+    setSessionCookie(req, res, newId);
+    return res.status(201).json({ ok: true, id: newId, nadimak });
+  } catch (err) {
+    console.error("Register error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/login", async (req, res) => {
+  try {
+    const nadimak = String(req.body.nadimak || "").trim();
+    const sifra = String(req.body.sifra || "");
+    if (!nadimak || !sifra) return res.status(400).json({ ok: false, error: "Unesi nadimak (ili ID) i šifru." });
+
+    const isNumericId = /^\d+$/.test(nadimak);
+    const found = await turso.execute({
+      sql: isNumericId
+        ? "SELECT id, ime, nadimak, sifra_hash, uloga, aktivan, avatar_url, suspendovan_do FROM korisnici WHERE id = ? LIMIT 1"
+        : "SELECT id, ime, nadimak, sifra_hash, uloga, aktivan, avatar_url, suspendovan_do FROM korisnici WHERE lower(nadimak) = lower(?) LIMIT 1",
+      args: [isNumericId ? Number(nadimak) : nadimak],
+    });
+    if (found.rows.length === 0) return res.status(401).json({ ok: false, error: "Pogrešan nadimak ili šifra." });
+
+    const user = found.rows[0];
+    if (!Number(user.aktivan)) return res.status(403).json({ ok: false, error: "Nalog nije aktivan." });
+    if (isSuspendedUntil(user.suspendovan_do)) {
+      return res.status(403).json({ ok: false, error: `Nalog je suspendovan do ${user.suspendovan_do}.` });
+    }
+    if (!verifyPassword(sifra, user.sifra_hash)) return res.status(401).json({ ok: false, error: "Pogrešan nadimak ili šifra." });
+
+    await turso.execute({ sql: "UPDATE korisnici SET poslednja_prijava = datetime('now') WHERE id = ?", args: [user.id] });
+    setSessionCookie(req, res, user.id);
+    return res.json({
+      ok: true,
+      user: { id: Number(user.id), ime: user.ime, nadimak: user.nadimak, uloga: user.uloga, avatar: user.avatar_url || DEFAULT_AVATAR },
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.get("/api/me", async (req, res) => {
+  try {
+    const user = await getSessionUser(req);
+    return res.json({ ok: true, user: user || null });
+  } catch (err) {
+    console.error("Me error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/logout", (req, res) => {
+  clearSessionCookie(req, res);
+  return res.json({ ok: true });
+});
+
+app.get("/api/sobe/:slug/poruke", async (req, res) => {
+  try {
+    const slug = sanitizeSlug(req.params.slug);
+    const state = await buildRoomState(slug, req, res);
+    if (!state) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+    return res.json(state);
+  } catch (err) {
+    console.error("Room load error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/sobe/:slug/napusti", async (req, res) => {
+  try {
+    const slug = sanitizeSlug(req.params.slug);
+    const me = await getSessionUser(req);
+    if (me) {
+      await turso.execute({ sql: "DELETE FROM soba_prisustvo WHERE soba_slug = ? AND korisnik_id = ?", args: [slug, me.id] });
+      return res.json({ ok: true });
+    }
+    const cookies = parseCookies(req);
+    const guest = verifySession(cookies[GUEST_COOKIE_NAME]);
+    if (guest?.gid) {
+      await turso.execute({ sql: "DELETE FROM soba_gosti_prisustvo WHERE soba_slug = ? AND guest_id = ?", args: [slug, String(guest.gid)] });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Room leave error:", err);
+    return res.status(500).json({ ok: false });
+  }
+});
+
+app.post("/api/sobe/:slug/poruke", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen za slanje poruka." });
+
+    const slug = sanitizeSlug(req.params.slug);
+    const soba = await turso.execute({ sql: "SELECT slug FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1", args: [slug] });
+    if (soba.rows.length === 0) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+
+    const vrsta = ["tekst", "audio", "video", "nalepnica"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
+    const tekst = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim() : null;
+    const mediaUrl = req.body.media_url ? String(req.body.media_url).trim() : null;
+    if (vrsta === "tekst" && !tekst) return res.status(400).json({ ok: false, error: "Poruka je prazna." });
+    if (vrsta !== "tekst" && !mediaUrl) return res.status(400).json({ ok: false, error: "Nedostaje fajl ili nalepnica." });
+
+    await turso.execute({
+      sql: `
+        INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at)
+        VALUES (?, ?, datetime('now'))
+        ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')
+      `,
+      args: [slug, me.id],
+    });
+
+    const inserted = await turso.execute({
+      sql: "INSERT INTO soba_poruke (soba_slug, posiljalac_id, vrsta, sadrzaj_tekst, media_url) VALUES (?, ?, ?, ?, ?)",
+      args: [slug, me.id, vrsta, tekst, mediaUrl],
+    });
+
+    return res.status(201).json({ ok: true, id: Number(inserted.lastInsertRowid) });
+  } catch (err) {
+    console.error("Room message error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/mod/sobe/:slug/izbaci/:userId", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me || !["admin", "moderator"].includes(me.uloga)) {
+      return res.status(403).json({ ok: false, error: "Samo admin ili moderator može da izbaci člana." });
+    }
+    const slug = sanitizeSlug(req.params.slug);
+    const allowed = await canModerateRoom(me, slug);
+    if (!allowed) {
+      return res.status(403).json({ ok: false, error: "Niste moderator ove sobe." });
+    }
+    const targetId = Number(req.params.userId);
+    if (!Number.isInteger(targetId) || targetId <= 0 || targetId === me.id) {
+      return res.status(400).json({ ok: false, error: "Neispravan korisnik." });
+    }
+    await turso.execute({
+      sql: "DELETE FROM soba_prisustvo WHERE soba_slug = ? AND korisnik_id = ?",
+      args: [slug, targetId],
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Kick error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/prijave", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen da prijaviš poruku." });
+
+    const porukaId = req.body.poruka_id ? Number(req.body.poruka_id) : null;
+    const sobaSlug = sanitizeSlug(req.body.soba_slug || "");
+    const prijavljeniId = Number(req.body.prijavljeni_id);
+    const razlog = String(req.body.razlog || "").trim().slice(0, 300);
+    const snapshot = String(req.body.sadrzaj_snapshot || "").trim().slice(0, 500);
+
+    if (!Number.isInteger(prijavljeniId) || prijavljeniId <= 0 || !razlog) {
+      return res.status(400).json({ ok: false, error: "Navedi razlog prijave." });
+    }
+
+    const inserted = await turso.execute({
+      sql: `
+        INSERT INTO prijave (poruka_id, soba_slug, prijavio_id, prijavljeni_id, razlog, sadrzaj_snapshot)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `,
+      args: [porukaId, sobaSlug || null, me.id, prijavljeniId, razlog, snapshot],
+    });
+
+    return res.status(201).json({ ok: true, id: Number(inserted.lastInsertRowid) });
+  } catch (err) {
+    console.error("Report create error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.get("/api/mod/prijave", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me || !["admin", "moderator"].includes(me.uloga)) {
+      return res.status(403).json({ ok: false, error: "Nemate pristup prijavama." });
+    }
+
+    const sql =
+      me.uloga === "admin"
+        ? `
+          SELECT
+            pr.id, pr.poruka_id, pr.soba_slug, pr.razlog, pr.sadrzaj_snapshot, pr.status, pr.kreirano_at,
+            pr.prijavljeni_id,
+            k1.nadimak AS prijavio_nadimak,
+            k2.nadimak AS prijavljeni_nadimak,
+            k2.uloga AS prijavljeni_uloga,
+            k2.opomene AS prijavljeni_opomene,
+            k2.suspendovan_do AS prijavljeni_suspendovan_do
+          FROM prijave pr
+          JOIN korisnici k1 ON k1.id = pr.prijavio_id
+          LEFT JOIN korisnici k2 ON k2.id = pr.prijavljeni_id
+          ORDER BY CASE pr.status WHEN 'otvorena' THEN 0 ELSE 1 END, pr.id DESC
+          LIMIT 100
+        `
+        : `
+          SELECT
+            pr.id, pr.poruka_id, pr.soba_slug, pr.razlog, pr.sadrzaj_snapshot, pr.status, pr.kreirano_at,
+            pr.prijavljeni_id,
+            k1.nadimak AS prijavio_nadimak,
+            k2.nadimak AS prijavljeni_nadimak,
+            k2.uloga AS prijavljeni_uloga,
+            k2.opomene AS prijavljeni_opomene,
+            k2.suspendovan_do AS prijavljeni_suspendovan_do
+          FROM prijave pr
+          JOIN soba_moderatori sm
+            ON sm.soba_slug = pr.soba_slug AND sm.korisnik_id = ?
+          JOIN korisnici k1 ON k1.id = pr.prijavio_id
+          LEFT JOIN korisnici k2 ON k2.id = pr.prijavljeni_id
+          ORDER BY CASE pr.status WHEN 'otvorena' THEN 0 ELSE 1 END, pr.id DESC
+          LIMIT 100
+        `;
+
+    const rows =
+      me.uloga === "admin"
+        ? await turso.execute(sql)
+        : await turso.execute({ sql, args: [me.id] });
+
+    return res.json({ ok: true, prijave: rows.rows });
+  } catch (err) {
+    console.error("Report list error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/mod/prijave/:id/resi", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me || !["admin", "moderator"].includes(me.uloga)) {
+      return res.status(403).json({ ok: false, error: "Nemate dozvolu." });
+    }
+
+    const prijavaId = Number(req.params.id);
+    const akcija = String(req.body.akcija || "");
+    const dani = Math.max(1, Math.min(365, Number(req.body.dani || 3)));
+    const napomena = String(req.body.napomena || "").trim().slice(0, 300);
+
+    const found = await turso.execute({
+      sql: "SELECT id, soba_slug, prijavljeni_id FROM prijave WHERE id = ? LIMIT 1",
+      args: [prijavaId],
+    });
+    if (found.rows.length === 0) return res.status(404).json({ ok: false, error: "Prijava ne postoji." });
+
+    const allowed = await canModerateRoom(me, found.rows[0].soba_slug);
+    if (!allowed) {
+      return res.status(403).json({ ok: false, error: "Niste moderator ove sobe." });
+    }
+
+    const targetId = Number(found.rows[0].prijavljeni_id);
+    if (targetId === me.id) return res.status(400).json({ ok: false, error: "Ne možeš kazniti samog sebe." });
+
+    let noviStatus = "odbacena";
+    if (akcija === "opomena") {
+      noviStatus = "opomena";
+      await turso.execute({ sql: "UPDATE korisnici SET opomene = COALESCE(opomene, 0) + 1 WHERE id = ?", args: [targetId] });
+    } else if (akcija === "suspenzija") {
+      noviStatus = "suspendovan";
+      await turso.execute({
+        sql: "UPDATE korisnici SET suspendovan_do = datetime('now', '+' || ? || ' days') WHERE id = ? AND uloga != 'admin'",
+        args: [dani, targetId],
+      });
+      await turso.execute({ sql: "DELETE FROM soba_prisustvo WHERE korisnik_id = ?", args: [targetId] });
+    } else if (akcija === "brisanje") {
+      noviStatus = "obrisan";
+      await turso.execute({ sql: "DELETE FROM korisnici WHERE id = ? AND uloga != 'admin'", args: [targetId] });
+    }
+
+    await turso.execute({
+      sql: "UPDATE prijave SET status = ?, resio_id = ?, napomena_admina = ?, reseno_at = datetime('now') WHERE id = ?",
+      args: [noviStatus, me.id, napomena || null, prijavaId],
+    });
+
+    return res.json({ ok: true, status: noviStatus });
+  } catch (err) {
+    console.error("Report resolve error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/admin/korisnici/:id/moderator", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    if (me.uloga !== "admin") return res.status(403).json({ ok: false, error: "Samo admin može dodeliti ulogu moderatora." });
+
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) return res.status(400).json({ ok: false, error: "Neispravan ID korisnika." });
+
+    const sobaSlug = sanitizeSlug(req.body?.soba_slug || "glavna");
+    await turso.execute({ sql: "UPDATE korisnici SET uloga = 'moderator' WHERE id = ? AND uloga != 'admin'", args: [targetId] });
+    if (sobaSlug) {
+      await turso.execute({
+        sql: "INSERT OR IGNORE INTO soba_moderatori (soba_slug, korisnik_id) VALUES (?, ?)",
+        args: [sobaSlug, targetId],
+      });
+    }
+    return res.json({ ok: true, uloga: "moderator", soba_slug: sobaSlug || null });
+  } catch (err) {
+    console.error("Promote mod error:", err);
+    return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/upload-media", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+
+    const contentType = String(req.headers["content-type"] || "");
+    const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+    if (!boundaryMatch) return res.status(400).json({ ok: false, error: "Neispravan upload format." });
+
+    const boundary = boundaryMatch[1] || boundaryMatch[2];
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > MAX_MEDIA_BYTES) return res.status(413).json({ ok: false, error: "Fajl je prevelik." });
+      chunks.push(chunk);
+    }
+
+    const raw = Buffer.concat(chunks);
+    const boundaryBuf = Buffer.from(`--${boundary}`);
+    const headerEndMarker = Buffer.from("\r\n\r\n");
+
+    let pos = raw.indexOf(boundaryBuf);
+    let savedFile = null;
+    while (pos !== -1) {
+      const partStart = pos + boundaryBuf.length;
+      if (raw.slice(partStart, partStart + 2).equals(Buffer.from("--"))) break;
+      const headersEnd = raw.indexOf(headerEndMarker, partStart);
+      if (headersEnd === -1) break;
+
+      const headersText = raw.slice(partStart, headersEnd).toString("utf8");
+      const dataStart = headersEnd + headerEndMarker.length;
+      const nextBoundary = raw.indexOf(boundaryBuf, dataStart);
+      if (nextBoundary === -1) break;
+
+      const fileBuf = raw.slice(dataStart, nextBoundary - 2);
+      const fnMatch = headersText.match(/filename="([^"]+)"/i);
+      const ctMatch = headersText.match(/Content-Type:\s*([^\r\n]+)/i);
+
+      if (fnMatch && fileBuf.length > 0) {
+        const mime = (ctMatch?.[1] || "").toLowerCase();
+        const extFromMime = mime.includes("webm") ? ".webm" : mime.includes("mp4") ? ".mp4" : mime.includes("quicktime") ? ".mov" : mime.includes("ogg") ? ".ogg" : "";
+        const rawExt = path.extname(fnMatch[1]).toLowerCase();
+        const safeExt = [".webm", ".mp4", ".mov", ".ogg", ".m4a"].includes(rawExt) ? rawExt : extFromMime || ".webm";
+
+        await fs.mkdir(UPLOAD_DIR, { recursive: true });
+        const filename = `${me.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${safeExt}`;
+        await fs.writeFile(path.join(UPLOAD_DIR, filename), fileBuf);
+        savedFile = `/uploads/poruke/${filename}`;
+        break;
+      }
+      pos = nextBoundary;
+    }
+
+    if (!savedFile) return res.status(400).json({ ok: false, error: "Fajl nije pronađen u zahtevu." });
+    return res.status(201).json({ ok: true, url: savedFile });
+  } catch (err) {
+    console.error("Upload media error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri čuvanju fajla." });
+  }
+});
+
+initDb()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Odlutalište radi na http://localhost:${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("DB init failed:", err);
+    process.exit(1);
+  });

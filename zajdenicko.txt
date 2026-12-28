@@ -1,0 +1,51 @@
+ovo uneti nakon body: 
+
+<div class="marquee">
+    <div class="marquee-content">
+        <img src="https://img.glittergfx.com/gifs/cartoons/1TAq-kitty-marie.gif" alt="">
+        <span>Dobrodošli na Odlutalište Chat! Mesto za druženje, upoznavanje i zabavu! SVI STE DOBROSOŠLI U SVAKO VREME !!!</span>
+        <img src="https://img.glittergfx.com/gifs/love/WbT-awesome-rainbow-scribbly-heart.gif">
+    </div>
+</div>
+
+
+<header>
+
+  <div class="logo">
+
+    <a href="/">
+
+   <img src="https://www.gigaglitters.com/g/0dwfq44fdqy.gif" width="458" height="82" alt="Odlutalište chat glitter">
+  
+    </a>
+
+  </div>
+
+  <div class="smajli">
+
+ <img src="../slike/smajli.gif" alt="Zdravoo">
+
+</div>
+
+
+</header>
+
+<nav>
+
+<a href="/">Početna</a>
+
+<a href="/javne_sobe/">Sobe</a>
+
+<a href="/javan_blog/">Blog</a>
+
+<a href="/aktivni_korisnici/">Aktivni korisnici</a>
+
+<a href="/moje_poruke/">Moje poruke</a>
+
+<a href="/pravila/">Pravila bontona</a>
+
+<a href="/prijavi_se/">Prijavi se</a>
+
+<a href="/registruj_se/">Registruj se</a>
+
+</nav>

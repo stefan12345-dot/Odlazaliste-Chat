@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odlutalište Chat - MOJE PORUKE</title>
+    <link rel="stylesheet" href="/style.css">
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+      referrerpolicy="no-referrer"
+    >
+</head>
+<body>
+
+    <div class="marquee">
+        <div class="marquee-content">
+            <img src="https://img.glittergfx.com/gifs/cartoons/1TAq-kitty-marie.gif" alt="">
+            <span>Dobrodošli na Odlutalište Chat! Mesto za druženje, upoznavanje i zabavu! SVI STE DOBROSOŠLI U SVAKO VREME !!!</span>
+            <img src="https://img.glittergfx.com/gifs/love/WbT-awesome-rainbow-scribbly-heart.gif" alt="">
+        </div>
+    </div>
+
+    <header>
+        <div class="logo">
+            <a href="/">
+                <img src="https://www.gigaglitters.com/g/0dwfq44fdqy.gif" width="458" height="82" alt="Odlutalište chat glitter">
+            </a>
+        </div>
+      
+
+        <div class="smajli">
+            <img src="https://img.glittergfx.com/gifs/cute/1uBX-smile.gif" alt="Zdravoo">
+        </div>
+    </header>
+
+    <nav>
+        <a href="/">Početna</a>
+        <a href="/javne_sobe/">Sobe</a>
+        <a href="/javan_blog/">Blog</a>
+        <a href="/aktivni_korisnici/">Aktivni korisnici</a>
+        <a href="/moje_poruke/" class="active">Moje poruke</a>
+        <a href="/pravila/">Pravila bontona</a>
+        <a href="/prijavi_se/">Prijavi se</a>
+        <a href="/registruj_se/">Registruj se</a>
+    </nav>
+      <img class="caskaj-img" src="https://text.glittergfx.com/up/s31/caskajjj.gif">
+
+    <main class="main4">
+
+      
+        <aside class="viber-sidebar">
+            <div class="viber-sidebar-head">
+                <div class="viber-sidebar-top">
+                    <h2><i class="fa-solid fa-comments"></i> Poruke</h2>
+                    <button type="button" class="viber-add-btn" id="open-contact-modal" title="Dodaj kontakt">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>Dodaj kontakt</span>
+                    </button>
+                </div>
+                <div class="viber-search-wrap">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="search" id="search-chats" placeholder="Pretraži po nadimku ili ID...">
+                </div>
+            </div>
+            <div class="viber-chat-list" id="chat-list"></div>
+        </aside>
+
+        <section class="viber-thread">
+            <header class="viber-thread-header">
+                <div class="viber-peer-info">
+                    <img id="peer-avatar" src="https://img.magnific.com/free-vector/user-blue-gradient_78370-4692.jpg?semt=ais_hybrid&w=740&q=80" alt="" referrerpolicy="no-referrer">
+                    <div>
+                        <strong id="peer-name">Izaberi razgovor</strong>
+                        <small id="peer-status"><i class="fa-solid fa-lock"></i> privatni čet</small>
+                    </div>
+                </div>
+            </header>
+
+            <div class="viber-messages" id="messages-box"></div>
+
+            <div class="viber-sticker-tray" id="sticker-tray" hidden>
+               <button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G9b-heart-eyes.gif">
+    <img src="https://img.glittergfx.com/pixel/faces/7G9b-heart-eyes.gif" alt="Zaljubljeni smajli" referrerpolicy="no-referrer">
+</button>
+<button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G8Z-dizzy.gif">
+    <img src="https://img.glittergfx.com/pixel/faces/7G8Z-dizzy.gif" alt="Ošamućeni smajli" referrerpolicy="no-referrer">
+</button>
+<button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G9n-blowing-a-kiss.gif">
+    <img src="https://img.glittergfx.com/pixel/faces/7G9n-blowing-a-kiss.gif" alt="Poljubac" referrerpolicy="no-referrer">
+</button>
+<button type="button" data-sticker="https://img.glittergfx.com/pixel/love/7Gas-rainbow-heart.gif">
+    <img src="https://img.glittergfx.com/pixel/love/7Gas-rainbow-heart.gif" alt="Duga srce" referrerpolicy="no-referrer">
+</button>
+<button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G8N-crying.gif">
+    <img src="https://img.glittergfx.com/pixel/faces/7G8N-crying.gif" alt="Plačljivi smajli" referrerpolicy="no-referrer">
+</button>
+<button type="button" data-sticker="https://img.glittergfx.com/pixel/faces/7G9X-party-face.gif">
+    <img src="https://img.glittergfx.com/pixel/faces/7G9X-party-face.gif" alt="Žurka smajli" referrerpolicy="no-referrer">
+</button>
+            </div>
+
+            <form class="viber-composer" id="message-form">
+                <button type="button" class="viber-tool-btn" id="sticker-btn" title="Nalepnice" aria-label="Nalepnice">
+                    <i class="fa-regular fa-face-smile"></i>
+                </button>
+                <button type="button" class="viber-tool-btn" id="record-btn" title="Snimi glas" aria-label="Snimi glas">
+                    <i class="fa-solid fa-microphone"></i>
+                </button>
+                <label class="viber-tool-btn" title="Pošalji video" aria-label="Pošalji video">
+                    <i class="fa-solid fa-video"></i>
+                    <input type="file" id="video-input" accept="video/mp4,video/webm,video/quicktime" hidden>
+                </label>
+                <input type="text" id="msg-input" placeholder="Napiši poruku..." autocomplete="off">
+                <button type="submit" class="viber-send-btn" title="Pošalji" aria-label="Pošalji">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>Pošalji</span>
+                </button>
+            </form>
+        </section>
+
+        <div class="viber-modal-backdrop" id="contact-modal" hidden>
+            <form class="viber-modal" id="contact-form">
+                <div class="viber-modal-head">
+                    <h3><i class="fa-solid fa-user-plus"></i> Novi privatan kontakt</h3>
+                    <button type="button" class="viber-modal-close" id="close-contact-modal" aria-label="Zatvori">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <label for="contact-query">Nadimak ili ID korisnika</label>
+                <input type="text" id="contact-query" placeholder="npr. marko ili 14" required autocomplete="off">
+                <p class="viber-modal-error" id="contact-error" hidden></p>
+                <div class="viber-modal-actions">
+                    <button type="button" class="viber-btn-secondary" id="cancel-contact-modal">Otkaži</button>
+                    <button type="submit" class="viber-send-btn">
+                        <i class="fa-solid fa-message"></i>
+                        <span>Otvori čet</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </main>
+
+    <script src="/script.js"></script>
+    <script src="/poruke.js"></script>
+</body>
+</html>
