@@ -1666,12 +1666,12 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
     const room = await turso.execute({ sql: "SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1", args: [slug] });
     if (!room.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
 
-    const vrsta = ["tekst", "audio", "video"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
+    const vrsta = ["tekst", "audio", "video", "nalepnica"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
     const tekst = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim().slice(0, 4000) : null;
     const mediaUrl = req.body.media_url ? String(req.body.media_url).trim() : null;
     if (!tekst && !mediaUrl) return res.status(400).json({ ok: false, error: "Poruka je prazna." });
     if (vrsta !== "tekst" && !mediaUrl) return res.status(400).json({ ok: false, error: "Nedostaje prilog." });
-    if (mediaUrl && !mediaUrl.startsWith("/uploads/poruke/")) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
+    if (mediaUrl && !mediaUrl.startsWith("/uploads/poruke/") && !(vrsta === "nalepnica" && /^https:\/\//i.test(mediaUrl))) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
 
     if (me) {
       await turso.execute({
@@ -1705,7 +1705,8 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
 app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
   try {
     const me = await getSessionUser(req);
-    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen." });
+    const guest = me ? null : verifySession(parseCookies(req)[GUEST_COOKIE_NAME]);
+    if (!me && !guest?.gid) return res.status(401).json({ ok: false, error: "Nisi prepoznat kao pošiljalac poruke." });
 
     const slug = sanitizeSlug(req.params.slug);
     const messageId = Number(req.params.messageId);
@@ -1713,12 +1714,13 @@ app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
       return res.status(400).json({ ok: false, error: "Neispravna poruka." });
     }
 
-    // Provera vlasništva i brisanje u jednom SQL zahtevu.
+    // Registrovani korisnik/gost briše svoje poruke; admin i moderator imaju dodatna prava.
     const deleted = await turso.execute({
       sql: `DELETE FROM soba_poruke_v2
             WHERE id = ? AND soba_slug = ?
               AND (
-                posiljalac_id = ?
+                (? IS NOT NULL AND posiljalac_id = ?)
+                OR (? IS NOT NULL AND guest_id = ?)
                 OR ? = 'admin'
                 OR (? = 'moderator' AND EXISTS (
                   SELECT 1 FROM soba_moderatori
@@ -1726,7 +1728,12 @@ app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
                 ))
               )
             RETURNING id`,
-      args: [messageId, slug, me.id, me.uloga, me.uloga, slug, me.id],
+      args: [
+        messageId, slug,
+        me?.id ?? null, me?.id ?? null,
+        guest?.gid ? String(guest.gid) : null, guest?.gid ? String(guest.gid) : null,
+        me?.uloga || "", me?.uloga || "", slug, me?.id ?? 0,
+      ],
     });
     if (!deleted.rows.length) {
       const exists = await turso.execute({
