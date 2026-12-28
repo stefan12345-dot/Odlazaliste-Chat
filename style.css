@@ -1855,3 +1855,12 @@ main.soba-cet {
         flex: 0 0 auto;
     }
 }
+
+
+.guest-entry-form {
+    margin-bottom: 12px;
+}
+
+.napomena {
+    margin-top: 12px;
+}
