@@ -798,6 +798,134 @@ app.get("/api/me", async (req, res) => {
   }
 });
 
+
+app.post("/api/aktivnost", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.json({ ok: true, active: false });
+    await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [me.id] });
+    return res.json({ ok: true, active: true });
+  } catch (err) {
+    console.error("Activity heartbeat error:", err);
+    return res.status(500).json({ ok: false });
+  }
+});
+
+app.get("/api/aktivni-korisnici", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Prijavi se da vidiš aktivne korisnike." });
+    await turso.execute({ sql: "UPDATE korisnici SET poslednja_aktivnost_at = datetime('now') WHERE id = ?", args: [me.id] });
+    const rows = await turso.execute({
+      sql: "SELECT id, ime, nadimak, avatar_url, uloga, poslednja_aktivnost_at FROM korisnici WHERE aktivan = 1 AND (poslednja_aktivnost_at >= datetime('now', '-90 seconds') OR id IN (SELECT DISTINCT korisnik_id FROM soba_prisustvo WHERE vidjen_at >= datetime('now', '-90 seconds'))) ORDER BY CASE uloga WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, lower(nadimak) ASC LIMIT 500"
+    });
+    return res.json({ ok: true, moj_id: me.id, korisnici: rows.rows.map(k => ({
+      id: Number(k.id), ime: k.ime, nadimak: k.nadimak,
+      avatar: k.avatar_url || DEFAULT_AVATAR, uloga: k.uloga,
+      poslednja_aktivnost_at: k.poslednja_aktivnost_at
+    })) });
+  } catch (err) {
+    console.error("Active users error:", err);
+    return res.status(500).json({ ok: false, error: "Ne mogu da učitam aktivne korisnike." });
+  }
+});
+
+app.get("/api/razgovori", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const rows = await turso.execute({
+      sql: "SELECT r.id AS razgovor_id, CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END AS peer_id, k.nadimak, k.avatar_url, (SELECT p.vrsta || ':' || COALESCE(p.sadrzaj_tekst, '') FROM privatne_poruke p WHERE p.razgovor_id = r.id ORDER BY p.id DESC LIMIT 1) AS poslednja_raw, r.poslednja_poruka_at FROM razgovori r JOIN korisnici k ON k.id = CASE WHEN r.korisnik_1_id = ? THEN r.korisnik_2_id ELSE r.korisnik_1_id END WHERE r.korisnik_1_id = ? OR r.korisnik_2_id = ? ORDER BY COALESCE(r.poslednja_poruka_at, r.kreirano_at) DESC, r.id DESC",
+      args: [me.id, me.id, me.id, me.id]
+    });
+    return res.json({ ok: true, razgovori: rows.rows.map(r => ({
+      peer_id: Number(r.peer_id), nadimak: r.nadimak,
+      avatar: r.avatar_url || DEFAULT_AVATAR,
+      poslednja_raw: r.poslednja_raw || "", poslednja_poruka_at: r.poslednja_poruka_at
+    })) });
+  } catch (err) {
+    console.error("Conversations list error:", err);
+    return res.status(500).json({ ok: false, error: "Ne mogu da učitam razgovore." });
+  }
+});
+
+app.get("/api/kontakti/trazi", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const q = String(req.query.q || "").trim().slice(0, 60);
+    if (!q) return res.status(400).json({ ok: false, error: "Unesi nadimak ili ID." });
+    const numeric = /^\\d+$/.test(q);
+    const found = await turso.execute({
+      sql: numeric ? "SELECT id, nadimak, avatar_url FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1" : "SELECT id, nadimak, avatar_url FROM korisnici WHERE lower(nadimak) = lower(?) AND aktivan = 1 LIMIT 1",
+      args: [numeric ? Number(q) : q]
+    });
+    if (!found.rows.length || Number(found.rows[0].id) === me.id) return res.status(404).json({ ok: false, error: "Korisnik nije pronađen." });
+    const peer = found.rows[0];
+    return res.json({ ok: true, peer: { id: Number(peer.id), nadimak: peer.nadimak, avatar: peer.avatar_url || DEFAULT_AVATAR } });
+  } catch (err) {
+    console.error("Contact lookup error:", err);
+    return res.status(500).json({ ok: false, error: "Greška u pretrazi." });
+  }
+});
+
+app.get("/api/poruke/:peerId", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const peerId = Number(req.params.peerId);
+    if (!Number.isSafeInteger(peerId) || peerId <= 0 || peerId === me.id) return res.status(400).json({ ok: false, error: "Neispravan sagovornik." });
+    const peer = await turso.execute({ sql: "SELECT id FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1", args: [peerId] });
+    if (!peer.rows.length) return res.status(404).json({ ok: false, error: "Korisnik ne postoji." });
+    const pair = normalizePair(me.id, peerId);
+    await turso.execute({ sql: "INSERT OR IGNORE INTO razgovori (korisnik_1_id, korisnik_2_id) VALUES (?, ?)", args: pair });
+    const conv = await turso.execute({ sql: "SELECT id FROM razgovori WHERE korisnik_1_id = ? AND korisnik_2_id = ? LIMIT 1", args: pair });
+    const conversationId = Number(conv.rows[0].id);
+    const result = await Promise.all([
+      turso.execute({ sql: "SELECT id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url, procitano, poslato_at FROM privatne_poruke WHERE razgovor_id = ? ORDER BY id DESC LIMIT 200", args: [conversationId] }),
+      turso.execute({ sql: "UPDATE privatne_poruke SET procitano = 1 WHERE razgovor_id = ? AND primalac_id = ?", args: [conversationId, me.id] })
+    ]);
+    return res.json({ ok: true, meId: me.id, poruke: result[0].rows.reverse().map(m => ({
+      id: Number(m.id), posiljalac_id: Number(m.posiljalac_id), primalac_id: Number(m.primalac_id),
+      vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst, media_url: m.media_url,
+      procitano: Number(m.procitano), poslato_at: m.poslato_at
+    })) });
+  } catch (err) {
+    console.error("Private messages load error:", err);
+    return res.status(500).json({ ok: false, error: "Ne mogu da učitam poruke." });
+  }
+});
+
+app.post("/api/poruke", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
+    const peerId = Number(req.body.primalac_id);
+    if (!Number.isSafeInteger(peerId) || peerId <= 0 || peerId === me.id) return res.status(400).json({ ok: false, error: "Neispravan primalac." });
+    const kind = ["tekst", "audio", "video", "nalepnica"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
+    const body = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim().slice(0, 4000) : null;
+    const media = req.body.media_url ? String(req.body.media_url).trim() : null;
+    if (!body && !media) return res.status(400).json({ ok: false, error: "Poruka je prazna." });
+    if (kind !== "tekst" && !media) return res.status(400).json({ ok: false, error: "Nedostaje medij." });
+    if (media && !media.startsWith("/uploads/poruke/") && !(kind === "nalepnica" && /^https:\\/\\//i.test(media))) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
+    const peer = await turso.execute({ sql: "SELECT id FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1", args: [peerId] });
+    if (!peer.rows.length) return res.status(404).json({ ok: false, error: "Korisnik ne postoji." });
+    const pair = normalizePair(me.id, peerId);
+    await turso.execute({ sql: "INSERT OR IGNORE INTO razgovori (korisnik_1_id, korisnik_2_id) VALUES (?, ?)", args: pair });
+    const conv = await turso.execute({ sql: "SELECT id FROM razgovori WHERE korisnik_1_id = ? AND korisnik_2_id = ? LIMIT 1", args: pair });
+    const conversationId = Number(conv.rows[0].id);
+    const inserted = await turso.execute({
+      sql: "INSERT INTO privatne_poruke (razgovor_id, posiljalac_id, primalac_id, vrsta, sadrzaj_tekst, media_url) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, poslato_at",
+      args: [conversationId, me.id, peerId, kind, body, media]
+    });
+    await turso.execute({ sql: "UPDATE razgovori SET poslednja_poruka_at = datetime('now') WHERE id = ?", args: [conversationId] });
+    return res.status(201).json({ ok: true, id: Number(inserted.rows[0].id), poslato_at: inserted.rows[0].poslato_at });
+  } catch (err) {
+    console.error("Private message send error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri slanju poruke." });
+  }
+});
+
 app.post("/api/logout", (req, res) => {
   clearSessionCookie(req, res);
   return res.json({ ok: true });
