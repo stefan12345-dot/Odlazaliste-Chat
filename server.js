@@ -807,30 +807,31 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
     const hasAfter = Object.prototype.hasOwnProperty.call(req.query, "after");
     const afterId = Number(req.query.after);
     if (hasAfter && Number.isSafeInteger(afterId) && afterId >= 0) {
-      const room = await turso.execute({
-        sql: "SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1",
-        args: [slug],
-      });
-      if (!room.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+      // Jedna provera sesije po zahtevu; prisustvo, poruke i članovi se učitavaju paralelno.
+      const me = await getSessionUser(req);
+      let guest = null;
+      let presenceTask = Promise.resolve();
 
       if (req.query.touch === "1") {
-        const me = await getSessionUser(req);
         if (me) {
-          await turso.execute({
+          presenceTask = turso.execute({
             sql: "INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')",
             args: [slug, me.id],
           });
         } else {
-          const guest = getOrCreateGuest(req, res);
-          await turso.execute({
+          guest = getOrCreateGuest(req, res);
+          presenceTask = turso.execute({
             sql: "INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at) VALUES (?, ?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')",
             args: [slug, guest.guestId, guest.nadimak],
           });
         }
       }
 
-      const me = await getSessionUser(req);
-      const [rows, activeRows, clanovi, canModerate] = await Promise.all([
+      const [room, rows, clanovi, canModerate] = await Promise.all([
+        turso.execute({
+          sql: "SELECT slug, naziv, opis FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1",
+          args: [slug],
+        }),
         turso.execute({
           sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
                        k.nadimak, k.avatar_url, k.uloga
@@ -838,24 +839,22 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
                 WHERE p.soba_slug = ? AND p.id > ? ORDER BY p.id ASC LIMIT 100`,
           args: [slug, afterId],
         }),
-        turso.execute({
-          sql: "SELECT id FROM soba_poruke WHERE soba_slug = ? ORDER BY id DESC LIMIT 120",
-          args: [slug],
-        }),
         buildRoomMembers(slug),
         me ? canModerateRoom(me, slug) : Promise.resolve(false),
+        presenceTask,
       ]);
+      if (!room.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
 
       return res.json({
         ok: true,
         delta: true,
+        soba: room.rows[0],
         poruke: rows.rows.map((m) => ({
           id: Number(m.id), posiljalac_id: Number(m.posiljalac_id),
           nadimak: m.nadimak, avatar: m.avatar_url || DEFAULT_AVATAR,
           uloga: m.uloga, vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst,
           media_url: m.media_url, poslato_at: m.poslato_at,
         })),
-        activeIds: activeRows.rows.map((m) => Number(m.id)),
         clanovi,
         me: me ? { id: me.id, uloga: me.uloga, nadimak: me.nadimak, can_moderate: canModerate } : null,
       });
