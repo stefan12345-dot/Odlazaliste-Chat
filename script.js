@@ -124,6 +124,44 @@
 
       box.append(trigger, menu);
       nav.appendChild(box);
+
+      const badgeTargets = [
+        { href: "/javne_sobe/", key: "sobe" },
+        { href: "/moje_poruke/", key: "privatne_poruke" },
+        { href: "/zahtevi-za-prijavu/", key: "zahtevi" },
+      ];
+      const badges = new Map();
+      for (const item of badgeTargets) {
+        const link = nav.querySelector(`a[href="${item.href}"]`);
+        if (!link) continue;
+        const badge = document.createElement("span");
+        badge.className = "nav-obavestenja-broj";
+        badge.hidden = true;
+        badge.setAttribute("aria-label", "Broj novih obaveštenja");
+        link.appendChild(badge);
+        badges.set(item.key, badge);
+      }
+
+      async function refreshNotifications() {
+        try {
+          const response = await fetch("/api/obavestenja", {
+            credentials: "same-origin",
+            cache: "no-store",
+          });
+          if (!response.ok) return;
+          const counts = await response.json();
+          for (const [key, badge] of badges) {
+            const count = Math.max(0, Number(counts[key]) || 0);
+            badge.textContent = count > 99 ? "99+" : String(count);
+            badge.hidden = count === 0;
+          }
+        } catch {
+          // Brojači se ponovo pokušavaju učitati u sledećem ciklusu.
+        }
+      }
+
+      refreshNotifications();
+      window.setInterval(refreshNotifications, 5000);
     } catch {
       // Ako server nije dostupan, ostaje podrazumevani nav
     }
