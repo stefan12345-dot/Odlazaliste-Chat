@@ -500,7 +500,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
     }),
     turso.execute({
       sql: `
-        SELECT k.id, k.ime, k.nadimak, k.avatar_url, k.uloga,
+        SELECT k.id, k.ime, k.nadimak, k.korisnicki_id, k.avatar_url, k.uloga,
                CASE WHEN sp.vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
         FROM soba_prisustvo sp
         JOIN korisnici k ON k.id = sp.korisnik_id
@@ -1497,7 +1497,7 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
         }),
         turso.execute({
           sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
-                       k.nadimak, k.avatar_url, k.uloga
+                       k.nadimak, k.korisnicki_id, k.avatar_url, k.uloga
                 FROM soba_poruke p JOIN korisnici k ON k.id = p.posiljalac_id
                 WHERE p.soba_slug = ? AND p.id > ? ORDER BY p.id ASC LIMIT 100`,
           args: [slug, afterId],
