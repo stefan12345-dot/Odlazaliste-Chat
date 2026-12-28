@@ -59,6 +59,8 @@
         return;
       }
 
+      document.querySelector(".brze-sobe")?.removeAttribute("hidden");
+
       const prijavaLink = nav.querySelector('a[href="/prijavi_se/"]');
       const regLink = nav.querySelector('a[href="/registruj_se/"]');
       if (prijavaLink) prijavaLink.style.display = "none";
