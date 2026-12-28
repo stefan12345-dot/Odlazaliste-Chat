@@ -30,6 +30,7 @@
   let audioChunks = [];
   let lastMessageId = 0;
   let privatePollTimer = null;
+  let chatListPollTimer = null;
   let privatePollBusy = false;
 
   function syncComposerState() {
@@ -469,7 +470,11 @@
   syncComposerState();
   loadChats();
   privatePollTimer = setInterval(pollPrivateMessages, 1000);
+  chatListPollTimer = setInterval(() => {
+    if (!document.hidden) loadChats();
+  }, 3000);
   window.addEventListener("pagehide", () => {
     if (privatePollTimer) clearInterval(privatePollTimer);
+    if (chatListPollTimer) clearInterval(chatListPollTimer);
   });
 })();
