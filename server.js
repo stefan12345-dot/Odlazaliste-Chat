@@ -489,7 +489,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
     turso.execute({
       sql: `
         SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
-               k.nadimak, k.avatar_url, k.uloga
+               k.nadimak, k.korisnicki_id, k.avatar_url, k.uloga
         FROM soba_poruke p
         JOIN korisnici k ON k.id = p.posiljalac_id
         WHERE p.soba_slug = ?
@@ -539,6 +539,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
       id: Number(c.id),
       ime: c.ime,
       nadimak: c.nadimak,
+      korisnicki_id: c.korisnicki_id || String(c.id),
       avatar: c.avatar_url || DEFAULT_AVATAR,
       uloga: c.uloga,
       je_gost: false,
@@ -565,6 +566,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
       id: Number(m.id),
       posiljalac_id: Number(m.posiljalac_id),
       nadimak: m.nadimak,
+      korisnicki_id: m.korisnicki_id || String(m.posiljalac_id),
       avatar: m.avatar_url || DEFAULT_AVATAR,
       uloga: m.uloga,
       vrsta: m.vrsta,
@@ -1521,7 +1523,7 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
         soba: room.rows[0],
         poruke: rows.rows.map((m) => ({
           id: Number(m.id), posiljalac_id: Number(m.posiljalac_id),
-          nadimak: m.nadimak, avatar: m.avatar_url || DEFAULT_AVATAR,
+          nadimak: m.nadimak, korisnicki_id: m.korisnicki_id || String(m.posiljalac_id), avatar: m.avatar_url || DEFAULT_AVATAR,
           uloga: m.uloga, vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst,
           media_url: m.media_url, poslato_at: m.poslato_at,
         })),
