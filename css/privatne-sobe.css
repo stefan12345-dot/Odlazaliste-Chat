@@ -1,1 +1,20 @@
-.privatne-sobe-wrap{max-width:980px;margin:28px auto;padding:22px;background:#fff;border:1px solid #b8cde0;box-shadow:0 2px 8px #173b5b18;color:#24364a}.privatne-sobe-wrap h1{margin:0 0 8px;color:#174c7c;font-size:27px}.privatne-sobe-opis{margin:0 0 20px;color:#52677a}.privatne-sobe-nav{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 20px}.privatne-sobe-nav a,.privatne-sobe-btn{display:inline-block;padding:9px 14px;border:1px solid #6c9bc3;background:linear-gradient(#f8fcff,#dcecf8);color:#164c78;text-decoration:none;font-weight:700;cursor:pointer;border-radius:3px}.privatne-sobe-nav a:hover,.privatne-sobe-btn:hover{background:#c9e2f5}.privatne-sobe-form{max-width:520px}.privatne-sobe-form label{display:block;margin:13px 0 5px;font-weight:700;color:#284b68}.privatne-sobe-form input{box-sizing:border-box;width:100%;padding:11px 12px;border:1px solid #8eabc3;background:#fbfdff;color:#20364b;font:inherit;border-radius:3px;box-shadow:inset 0 1px 3px #183d5b12}.privatne-sobe-form input:focus{outline:2px solid #a9d2f2;border-color:#397fb6}.privatne-sobe-form button{margin-top:16px}.privatne-sobe-status{margin-top:14px;padding:10px;border:1px solid #b8cde0;background:#f2f8fd;color:#284b68}.privatne-sobe-status[hidden]{display:none}.privatne-sobe-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.privatna-soba-kartica{border:1px solid #b8cde0;background:#f8fbfe;padding:14px}.privatna-soba-kartica h2{font-size:18px;margin:0 0 6px;color:#174c7c}.privatna-soba-kartica p{margin:0 0 12px;color:#617487;font-size:13px}.privatna-soba-prazno{padding:16px;background:#f4f8fc;border:1px dashed #9db8cf;color:#52677a}.privatne-sobe-wrap a{color:#15598d}@media(max-width:650px){.privatne-sobe-wrap{margin:14px 8px;padding:15px}.privatne-sobe-wrap h1{font-size:23px}}
+.privatne-sobe-wrap{max-width:980px;margin:28px auto;padding:22px;color:#24364a}
+.privatne-sobe-wrap h1{margin:0 0 8px;color:#174c7c;font-size:27px}
+.privatne-sobe-opis{margin:0 0 20px;color:#31536f}
+.privatne-sobe-nav{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 20px}
+.privatne-sobe-nav a,.privatne-sobe-btn{display:inline-block;padding:8px 13px;border:1px solid #6c9bc3;background:linear-gradient(#f8fcff,#dcecf8);color:#164c78;text-decoration:none;font-weight:700;cursor:pointer;border-radius:2px}
+.privatne-sobe-nav a:hover,.privatne-sobe-btn:hover{background:#c9e2f5}
+.privatne-sobe-form{max-width:520px}
+.privatne-sobe-form label{display:block;margin:13px 0 5px;font-weight:700;color:#284b68}
+.privatne-sobe-form input{box-sizing:border-box;width:100%;padding:10px 11px;border:1px solid #8eabc3;background:#fff;color:#20364b;font:inherit;border-radius:2px}
+.privatne-sobe-form input:focus{outline:2px solid #a9d2f2;border-color:#397fb6}
+.privatne-sobe-form button{margin-top:16px}
+.privatne-sobe-status{margin-top:14px;padding:8px 0;color:#284b68;border-top:1px solid #b8cde0}
+.privatne-sobe-status[hidden]{display:none}
+.privatne-sobe-lista{display:flex;flex-direction:column;gap:0}
+.privatna-soba-kartica{padding:12px 0;border-bottom:1px solid rgba(23,76,124,.28)}
+.privatna-soba-kartica h2{font-size:18px;margin:0 0 5px;color:#174c7c}
+.privatna-soba-kartica p{margin:0 0 10px;color:#52677a;font-size:13px}
+.privatna-soba-prazno{padding:10px 0;color:#52677a}
+.privatne-sobe-wrap a{color:#15598d}
+@media(max-width:650px){.privatne-sobe-wrap{margin:14px 8px;padding:15px}.privatne-sobe-wrap h1{font-size:23px}}
