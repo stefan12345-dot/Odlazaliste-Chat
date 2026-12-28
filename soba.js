@@ -220,12 +220,13 @@
     autorBtn.addEventListener("click", () =>
       openUserModal({
         id: m.posiljalac_id,
+        guest_id: m.guest_id || null,
         nadimak: m.nadimak,
         korisnicki_id: m.korisnicki_id || m.posiljalac_id,
         ime: m.nadimak,
         avatar: m.avatar,
         uloga: m.uloga,
-        je_gost: false,
+        je_gost: Boolean(m.je_gost),
         aktivan_u_sobi: true,
       })
     );
@@ -242,7 +243,7 @@
     time.textContent = String(m.poslato_at || "").slice(11, 16);
     head.appendChild(time);
 
-    if (me && m.posiljalac_id !== me.id) {
+    if (me && !m.je_gost && m.posiljalac_id !== me.id) {
       const repBtn = document.createElement("button");
       repBtn.type = "button";
       repBtn.textContent = "Prijavi";
@@ -438,9 +439,11 @@
       ...payload,
       id: optimisticId,
       posiljalac_id: me?.id,
-      nadimak: me?.nadimak || "Ja",
+      nadimak: me?.nadimak || guest?.nadimak || "Gost",
       avatar: me?.avatar || FALLBACK_AVATAR,
-      uloga: me?.uloga || "korisnik",
+      uloga: me?.uloga || "gost",
+      je_gost: !me,
+      guest_id: guest?.guest_id || null,
       poslato_at: new Date().toISOString(),
     };
     renderMessage(optimisticMessage);
@@ -539,25 +542,77 @@
     }
   });
 
+  // Prilog se prvo priprema, a šalje tek zajedno sa porukom.
+  let pendingAttachment = null;
+  const attachmentPreview = document.createElement("div");
+  attachmentPreview.className = "soba-attachment-preview";
+  attachmentPreview.hidden = true;
+  attachmentPreview.style.cssText = "display:flex;align-items:center;gap:10px;padding:7px 10px;margin:8px 0;border:1px dashed #8aa8c4;background:#fff;font-size:13px;";
+  const attachmentLabel = document.createElement("span");
+  attachmentLabel.style.flex = "1";
+  const removeAttachmentBtn = document.createElement("button");
+  removeAttachmentBtn.type = "button";
+  removeAttachmentBtn.textContent = "Ukloni";
+  removeAttachmentBtn.className = "viber-btn-secondary";
+  attachmentPreview.append(attachmentLabel, removeAttachmentBtn);
+  form?.querySelector(".soba-composer-actions")?.before(attachmentPreview);
+
+  function clearPendingAttachment() {
+    pendingAttachment = null;
+    attachmentPreview.hidden = true;
+    attachmentLabel.textContent = "";
+  }
+
+  function setPendingAttachment(url, kind, filename) {
+    pendingAttachment = { url, kind, filename };
+    attachmentLabel.textContent = `Prilog spreman: ${filename || (kind === "audio" ? "Glasovna poruka" : kind === "video" ? "Video" : "Slika")} — biće poslat uz poruku.`;
+    attachmentPreview.hidden = false;
+  }
+
+  removeAttachmentBtn.addEventListener("click", clearPendingAttachment);
+
+  function insertAtCursor(value) {
+    if (!textarea) return;
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? start;
+    textarea.setRangeText(value, start, end, "end");
+    textarea.focus();
+  }
+
+  const stickerEmojis = {
+    "7G9b-heart-eyes.gif": "😍",
+    "7G8Z-dizzy.gif": "😵‍💫",
+    "7G9n-blowing-a-kiss.gif": "😘",
+    "7Gas-rainbow-heart.gif": "💖🌈",
+    "7G8N-crying.gif": "😢",
+    "7G9X-party-face.gif": "🥳"
+  };
+
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const tekst = textarea.value.trim();
-    if (!tekst) return;
-    textarea.value = "";
-    await sendRoomMessage({ vrsta: "tekst", sadrzaj_tekst: tekst });
+    if (!tekst && !pendingAttachment) return;
+    const payload = pendingAttachment
+      ? { vrsta: pendingAttachment.kind, media_url: pendingAttachment.url, sadrzaj_tekst: tekst }
+      : { vrsta: "tekst", sadrzaj_tekst: tekst };
+    const sent = await sendRoomMessage(payload);
+    if (sent) {
+      textarea.value = "";
+      clearPendingAttachment();
+    }
   });
 
   stickerBtn?.addEventListener("click", () => {
     stickerTray.hidden = !stickerTray.hidden;
   });
 
-  stickerTray?.addEventListener("click", async (e) => {
+  stickerTray?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-sticker]");
     if (!btn) return;
+    const filename = String(btn.dataset.sticker || "").split("/").pop();
+    const emoji = stickerEmojis[filename] || "🙂";
+    insertAtCursor(emoji);
     stickerTray.hidden = true;
-    const tekst = textarea?.value.trim() || "";
-    if (textarea) textarea.value = "";
-    await sendRoomMessage({ vrsta: "nalepnica", media_url: btn.dataset.sticker, sadrzaj_tekst: tekst });
   });
 
   recordBtn?.addEventListener("click", async () => {
@@ -566,18 +621,24 @@
       recordBtn.classList.remove("recording");
       return;
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    audioChunks = [];
-    mediaRecorder = new MediaRecorder(stream);
-    mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
-    mediaRecorder.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(audioChunks, { type: "audio/webm" });
-      const url = await uploadMedia(blob, `soba-glas-${Date.now()}.webm`);
-      if (url) await sendRoomMessage({ vrsta: "audio", media_url: url });
-    };
-    mediaRecorder.start();
-    recordBtn.classList.add("recording");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunks, { type: "audio/webm" });
+        const url = await uploadMedia(blob, `soba-glas-${Date.now()}.webm`);
+        if (url) setPendingAttachment(url, "audio", "Glasovna poruka");
+        else alert("Glasovna poruka nije sačuvana. Pokušaj ponovo.");
+      };
+      mediaRecorder.start();
+      recordBtn.classList.add("recording");
+      recordBtn.title = "Zaustavi snimanje";
+    } catch {
+      alert("Ne mogu da pristupim mikrofonu. Dozvoli pristup mikrofonu pa pokušaj ponovo.");
+    }
   });
 
   imageBtn?.addEventListener("click", () => imageInput?.click());
@@ -587,13 +648,8 @@
     const file = imageInput.files?.[0];
     if (!file) return;
     const url = await uploadMedia(file, file.name || `soba-slika-${Date.now()}`);
-    if (url) {
-      const tekst = textarea?.value.trim() || "";
-      if (textarea) textarea.value = "";
-      await sendRoomMessage({ vrsta: "tekst", media_url: url, sadrzaj_tekst: tekst });
-    } else {
-      alert("Slika nije poslata. Pokušaj ponovo.");
-    }
+    if (url) setPendingAttachment(url, "tekst", file.name || "Slika");
+    else alert("Slika nije dodata. Pokušaj ponovo.");
     imageInput.value = "";
   });
 
@@ -601,13 +657,8 @@
     const file = videoInput.files?.[0];
     if (!file) return;
     const url = await uploadMedia(file, file.name || `soba-video-${Date.now()}.mp4`);
-    if (url) {
-      const tekst = textarea?.value.trim() || "";
-      if (textarea) textarea.value = "";
-      await sendRoomMessage({ vrsta: "video", media_url: url, sadrzaj_tekst: tekst });
-    } else {
-      alert("Video nije poslat. Pokušaj ponovo.");
-    }
+    if (url) setPendingAttachment(url, "video", file.name || "Video");
+    else alert("Video nije dodat. Pokušaj ponovo.");
     videoInput.value = "";
   });
 
