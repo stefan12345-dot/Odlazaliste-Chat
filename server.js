@@ -774,11 +774,16 @@ async function renderRoomPage(req, res, next) {
       if (!allowed) return res.redirect(302, "/javne_sobe/privatne_sobe/pridruzi_se/");
     }
 
-    const fullPath = path.join(__dirname, "javne_sobe", "glavna", "index.html");
-    const [rawHtml, resolvedUser] = await Promise.all([
-      fs.readFile(fullPath, "utf8"),
-      Promise.resolve(sessionUser),
-    ]);
+    const roomPath = path.join(__dirname, "javne_sobe", slug, "index.html");
+    const fallbackPath = path.join(__dirname, "javne_sobe", "glavna", "index.html");
+    let rawHtml;
+    try {
+      rawHtml = await fs.readFile(roomPath, "utf8");
+    } catch (fileError) {
+      if (fileError?.code !== "ENOENT") throw fileError;
+      rawHtml = await fs.readFile(fallbackPath, "utf8");
+    }
+    const resolvedUser = sessionUser;
 
     // HTML se šalje odmah; poruke i članovi se učitavaju kroz API nakon prikaza stranice.
     const htmlWithSlug = rawHtml.replace(/data-soba="[^"]*"/, `data-soba="${escapeHtml(slug)}"`);
