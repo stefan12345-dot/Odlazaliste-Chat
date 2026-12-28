@@ -855,7 +855,7 @@ app.get("/api/kontakti/trazi", async (req, res) => {
     if (!me) return res.status(401).json({ ok: false, error: "Nisi prijavljen." });
     const q = String(req.query.q || "").trim().slice(0, 60);
     if (!q) return res.status(400).json({ ok: false, error: "Unesi nadimak ili ID." });
-    const numeric = /^\\d+$/.test(q);
+    const numeric = /^\d+$/.test(q);
     const found = await turso.execute({
       sql: numeric ? "SELECT id, nadimak, avatar_url FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1" : "SELECT id, nadimak, avatar_url FROM korisnici WHERE lower(nadimak) = lower(?) AND aktivan = 1 LIMIT 1",
       args: [numeric ? Number(q) : q]
@@ -907,7 +907,7 @@ app.post("/api/poruke", async (req, res) => {
     const media = req.body.media_url ? String(req.body.media_url).trim() : null;
     if (!body && !media) return res.status(400).json({ ok: false, error: "Poruka je prazna." });
     if (kind !== "tekst" && !media) return res.status(400).json({ ok: false, error: "Nedostaje medij." });
-    if (media && !media.startsWith("/uploads/poruke/") && !(kind === "nalepnica" && /^https:\\/\\//i.test(media))) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
+    if (media && !media.startsWith("/uploads/poruke/") && !(kind === "nalepnica" && media.startsWith("https://"))) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
     const peer = await turso.execute({ sql: "SELECT id FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1", args: [peerId] });
     if (!peer.rows.length) return res.status(404).json({ ok: false, error: "Korisnik ne postoji." });
     const pair = normalizePair(me.id, peerId);
