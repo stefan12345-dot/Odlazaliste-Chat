@@ -1256,6 +1256,73 @@ app.post("/api/mod/sobe/:slug/izbaci/:userId", async (req, res) => {
   }
 });
 
+app.get("/api/mod/sobe/:slug/izbaceni", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen." });
+    const slug = sanitizeSlug(req.params.slug);
+    if (!slug) return res.status(400).json({ ok: false, error: "Neispravna soba." });
+    if (me.uloga !== "admin") {
+      if (me.uloga !== "moderator") return res.status(403).json({ ok: false, error: "Nemaš dozvolu." });
+      const assignment = await turso.execute({
+        sql: "SELECT 1 FROM soba_moderatori WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+        args: [slug, me.id],
+      });
+      if (!assignment.rows.length) return res.status(403).json({ ok: false, error: "Možeš upravljati samo svojom sobom." });
+    }
+    const result = await turso.execute({
+      sql: `SELECT k.id, k.nadimak, k.ime, k.avatar_url, i.izbacen_at
+            FROM soba_izbaceni_korisnici i
+            JOIN korisnici k ON k.id = i.korisnik_id
+            WHERE i.soba_slug = ?
+            ORDER BY i.izbacen_at DESC`,
+      args: [slug],
+    });
+    return res.json({ ok: true, korisnici: result.rows });
+  } catch (err) {
+    console.error("List kicked users error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri učitavanju izbačenih korisnika." });
+  }
+});
+
+app.post("/api/mod/sobe/:slug/vrati/:userId", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen." });
+    const slug = sanitizeSlug(req.params.slug);
+    const targetId = Number(req.params.userId);
+    if (!slug || !Number.isSafeInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ ok: false, error: "Neispravni podaci." });
+    }
+    if (me.uloga !== "admin") {
+      if (me.uloga !== "moderator") return res.status(403).json({ ok: false, error: "Nemaš dozvolu." });
+      const assignment = await turso.execute({
+        sql: "SELECT 1 FROM soba_moderatori WHERE soba_slug = ? AND korisnik_id = ? LIMIT 1",
+        args: [slug, me.id],
+      });
+      if (!assignment.rows.length) return res.status(403).json({ ok: false, error: "Možeš vraćati korisnike samo u svojoj sobi." });
+    }
+    const target = await turso.execute({
+      sql: "SELECT id FROM korisnici WHERE id = ? AND aktivan = 1 LIMIT 1",
+      args: [targetId],
+    });
+    if (!target.rows.length) return res.status(404).json({ ok: false, error: "Korisnik ne postoji ili nije aktivan." });
+    const restored = await turso.execute({
+      sql: "DELETE FROM soba_izbaceni_korisnici WHERE soba_slug = ? AND korisnik_id = ? RETURNING korisnik_id",
+      args: [slug, targetId],
+    });
+    if (!restored.rows.length) return res.status(404).json({ ok: false, error: "Korisnik nije na spisku izbačenih." });
+    await turso.execute({
+      sql: "INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')",
+      args: [slug, targetId],
+    });
+    return res.json({ ok: true, user_id: targetId, soba_slug: slug });
+  } catch (err) {
+    console.error("Restore room user error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri vraćanju korisnika." });
+  }
+});
+
 app.post("/api/mod/sobe/:slug/izbaci-gosta/:guestId", async (req, res) => {
   try {
     const me = await getSessionUser(req);
