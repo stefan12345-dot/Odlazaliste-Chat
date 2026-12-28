@@ -1,0 +1,127 @@
+.aktivni-main {
+  width: min(1120px, calc(100% - 28px));
+  margin: 28px auto 42px;
+  padding: 22px;
+  background: rgba(255,255,255,.94);
+  border: 1px solid #b8cce0;
+  border-radius: 8px;
+  box-shadow: 0 3px 12px rgba(25,75,120,.12);
+}
+.aktivni-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #d8e3ee;
+}
+.aktivni-heading h1 {
+  margin: 0 0 7px;
+  color: #174d7d;
+  font-size: 27px;
+}
+.aktivni-heading p { margin: 0; color: #526579; }
+.aktivni-count {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 1px solid #a8c8e3;
+  border-radius: 5px;
+  background: #edf7ff;
+  color: #145b91;
+  font-weight: 700;
+}
+.aktivni-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 17px 0;
+}
+.aktivni-toolbar input {
+  width: min(480px, 100%);
+  padding: 11px 13px;
+  border: 1px solid #a9bfd3;
+  border-radius: 5px;
+  background: #fff;
+  color: #25384a;
+  font: inherit;
+  outline: none;
+}
+.aktivni-toolbar input:focus {
+  border-color: #4389c5;
+  box-shadow: 0 0 0 3px rgba(67,137,197,.14);
+}
+#aktivni-updated { color: #718194; font-size: 13px; }
+.aktivni-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 12px;
+}
+.aktivni-kartica {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #c7d7e5;
+  border-radius: 6px;
+  background: linear-gradient(#fff, #f5f9fc);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color .15s, background .15s;
+}
+.aktivni-kartica:hover {
+  border-color: #4e91c7;
+  background: #edf7ff;
+}
+.aktivni-kartica.svoj-profil { cursor: default; opacity: .78; }
+.aktivni-avatar-wrap { position: relative; flex: 0 0 58px; width: 58px; height: 58px; }
+.aktivni-avatar {
+  display: block;
+  width: 58px;
+  height: 58px;
+  border: 1px solid #b6cbdc;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #e7f0f8;
+}
+.aktivni-dot {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #20a65a;
+}
+.aktivni-info { min-width: 0; }
+.aktivni-ime {
+  display: block;
+  overflow: hidden;
+  color: #174d7d;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aktivni-meta { display: block; margin-top: 5px; color: #718194; font-size: 12px; }
+.aktivni-rola { color: #9a651b; }
+.aktivni-chat-hint { display: block; margin-top: 5px; color: #2476ad; font-size: 12px; }
+.aktivni-status {
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px dashed #b8cbdc;
+  border-radius: 5px;
+  color: #617487;
+  text-align: center;
+}
+.aktivni-status:empty { display: none; }
+.aktivni-footer { padding: 18px 10px 26px; color: #718194; text-align: center; font-size: 13px; }
+@media (max-width: 620px) {
+  .aktivni-main { width: calc(100% - 16px); margin: 14px auto 26px; padding: 14px; }
+  .aktivni-heading { align-items: flex-start; flex-direction: column; }
+  .aktivni-heading h1 { font-size: 23px; }
+  .aktivni-toolbar { align-items: stretch; flex-direction: column; }
+  .aktivni-toolbar input { width: auto; }
+  .aktivni-lista { grid-template-columns: 1fr; }
+}
