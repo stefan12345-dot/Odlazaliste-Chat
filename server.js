@@ -479,7 +479,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
 
   return {
     ok: true,
-    me: me ? { id: me.id, uloga: me.uloga, nadimak: me.nadimak } : null,
+    me: me ? { id: me.id, uloga: me.uloga, nadimak: me.nadimak, can_moderate: await canModerateRoom(me, slug) } : null,
     guest: guest ? { nadimak: guest.nadimak } : null,
     soba: sobaRes.rows[0],
     poruke: msgs.rows.reverse().map((m) => ({
@@ -829,7 +829,8 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
         }
       }
 
-      const [rows, activeRows, clanovi] = await Promise.all([
+      const me = await getSessionUser(req);
+      const [rows, activeRows, clanovi, canModerate] = await Promise.all([
         turso.execute({
           sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
                        k.nadimak, k.avatar_url, k.uloga
@@ -842,6 +843,7 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
           args: [slug],
         }),
         buildRoomMembers(slug),
+        me ? canModerateRoom(me, slug) : Promise.resolve(false),
       ]);
 
       return res.json({
@@ -855,6 +857,7 @@ app.get("/api/sobe/:slug/poruke", async (req, res) => {
         })),
         activeIds: activeRows.rows.map((m) => Number(m.id)),
         clanovi,
+        me: me ? { id: me.id, uloga: me.uloga, nadimak: me.nadimak, can_moderate: canModerate } : null,
       });
     }
 
