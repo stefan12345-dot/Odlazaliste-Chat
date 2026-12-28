@@ -356,6 +356,7 @@ async function buildRoomMembers(slug) {
                CASE WHEN vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
         FROM soba_gosti_prisustvo
         WHERE soba_slug = ?
+          AND vidjen_at >= datetime('now', '-5 minutes')
         ORDER BY aktivan_u_sobi DESC, nadimak ASC
       `,
       args: [slug],
@@ -489,6 +490,7 @@ async function buildRoomState(slug, req, res, preloadedUser = undefined) {
                CASE WHEN vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
         FROM soba_gosti_prisustvo
         WHERE soba_slug = ?
+          AND vidjen_at >= datetime('now', '-5 minutes')
         ORDER BY aktivan_u_sobi DESC, nadimak ASC
       `,
       args: [slug],
