@@ -572,6 +572,12 @@ async function initDb() {
     )
   `);
 
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_soba_poruke_slug_id ON soba_poruke (soba_slug, id)");
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_soba_prisustvo_slug_seen ON soba_prisustvo (soba_slug, vidjen_at)");
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_soba_gosti_slug_seen ON soba_gosti_prisustvo (soba_slug, vidjen_at)");
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_priv_poruke_razgovor_id ON privatne_poruke (razgovor_id, id)");
+  await turso.execute("CREATE INDEX IF NOT EXISTS idx_razgovori_korisnici ON razgovori (korisnik_1_id, korisnik_2_id)");
+
   await turso.execute(`
     CREATE TABLE IF NOT EXISTS prijave (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -759,6 +765,31 @@ app.post("/api/logout", (req, res) => {
 app.get("/api/sobe/:slug/poruke", async (req, res) => {
   try {
     const slug = sanitizeSlug(req.params.slug);
+    const afterId = Number(req.query.after);
+    if (Number.isSafeInteger(afterId) && afterId > 0) {
+      const room = await turso.execute({ sql: "SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1", args: [slug] });
+      if (!room.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+      if (req.query.touch === "1") {
+        const me = await getSessionUser(req);
+        if (me) await turso.execute({ sql: "INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')", args: [slug, me.id] });
+        else {
+          const guest = getOrCreateGuest(req, res);
+          await turso.execute({ sql: "INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at) VALUES (?, ?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')", args: [slug, guest.guestId, guest.nadimak] });
+        }
+      }
+      const rows = await turso.execute({
+        sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
+                     k.nadimak, k.avatar_url, k.uloga
+              FROM soba_poruke p JOIN korisnici k ON k.id = p.posiljalac_id
+              WHERE p.soba_slug = ? AND p.id > ? ORDER BY p.id ASC LIMIT 100`,
+        args: [slug, afterId],
+      });
+      return res.json({ ok: true, delta: true, poruke: rows.rows.map(m => ({
+        id: Number(m.id), posiljalac_id: Number(m.posiljalac_id), nadimak: m.nadimak,
+        avatar: m.avatar_url || DEFAULT_AVATAR, uloga: m.uloga, vrsta: m.vrsta,
+        sadrzaj_tekst: m.sadrzaj_tekst, media_url: m.media_url, poslato_at: m.poslato_at,
+      })) });
+    }
     const state = await buildRoomState(slug, req, res);
     if (!state) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
     return res.json(state);
@@ -798,10 +829,11 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
     if (soba.rows.length === 0) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
 
     const vrsta = ["tekst", "audio", "video", "nalepnica"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
-    const tekst = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim() : null;
+    const tekst = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim().slice(0, 4000) : null;
     const mediaUrl = req.body.media_url ? String(req.body.media_url).trim() : null;
-    if (vrsta === "tekst" && !tekst) return res.status(400).json({ ok: false, error: "Poruka je prazna." });
+    if (!tekst && !mediaUrl) return res.status(400).json({ ok: false, error: "Poruka je prazna." });
     if (vrsta !== "tekst" && !mediaUrl) return res.status(400).json({ ok: false, error: "Nedostaje fajl ili nalepnica." });
+    if (mediaUrl && !mediaUrl.startsWith("/uploads/poruke/") && !(vrsta === "nalepnica" && /^https:\/\//i.test(mediaUrl))) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
 
     await turso.execute({
       sql: `
@@ -817,7 +849,18 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
       args: [slug, me.id, vrsta, tekst, mediaUrl],
     });
 
-    return res.status(201).json({ ok: true, id: Number(inserted.lastInsertRowid) });
+    const saved = await turso.execute({
+      sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
+                   k.nadimak, k.avatar_url, k.uloga
+            FROM soba_poruke p JOIN korisnici k ON k.id = p.posiljalac_id WHERE p.id = ? LIMIT 1`,
+      args: [Number(inserted.lastInsertRowid)],
+    });
+    const m = saved.rows[0];
+    return res.status(201).json({ ok: true, id: Number(m.id), poruka: {
+      id: Number(m.id), posiljalac_id: Number(m.posiljalac_id), nadimak: m.nadimak,
+      avatar: m.avatar_url || DEFAULT_AVATAR, uloga: m.uloga, vrsta: m.vrsta,
+      sadrzaj_tekst: m.sadrzaj_tekst, media_url: m.media_url, poslato_at: m.poslato_at,
+    } });
   } catch (err) {
     console.error("Room message error:", err);
     return res.status(500).json({ ok: false, error: "Greška na serveru." });
@@ -1052,10 +1095,14 @@ app.post("/api/upload-media", async (req, res) => {
       const ctMatch = headersText.match(/Content-Type:\s*([^\r\n]+)/i);
 
       if (fnMatch && fileBuf.length > 0) {
-        const mime = (ctMatch?.[1] || "").toLowerCase();
-        const extFromMime = mime.includes("webm") ? ".webm" : mime.includes("mp4") ? ".mp4" : mime.includes("quicktime") ? ".mov" : mime.includes("ogg") ? ".ogg" : "";
-        const rawExt = path.extname(fnMatch[1]).toLowerCase();
-        const safeExt = [".webm", ".mp4", ".mov", ".ogg", ".m4a"].includes(rawExt) ? rawExt : extFromMime || ".webm";
+        const mime = (ctMatch?.[1] || "").split(";")[0].trim().toLowerCase();
+        const allowedTypes = {
+          "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp",
+          "audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a",
+          "video/webm": ".webm", "video/mp4": ".mp4", "video/quicktime": ".mov",
+        };
+        if (!allowedTypes[mime]) return res.status(415).json({ ok: false, error: "Format fajla nije podržan." });
+        const safeExt = allowedTypes[mime];
 
         await fs.mkdir(UPLOAD_DIR, { recursive: true });
         const filename = `${me.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${safeExt}`;
