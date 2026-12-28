@@ -6,7 +6,7 @@
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const nadimak = input.value.trim().replace(/\\s+/g, " ");
+    const nadimak = input.value.trim().replace(/\s+/g, " ");
     error.hidden = true;
     error.textContent = "";
 
