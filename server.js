@@ -896,9 +896,6 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
     if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen za slanje poruka." });
 
     const slug = sanitizeSlug(req.params.slug);
-    const soba = await turso.execute({ sql: "SELECT slug FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1", args: [slug] });
-    if (soba.rows.length === 0) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
-
     const vrsta = ["tekst", "audio", "video", "nalepnica"].includes(req.body.vrsta) ? req.body.vrsta : "tekst";
     const tekst = req.body.sadrzaj_tekst ? String(req.body.sadrzaj_tekst).trim().slice(0, 4000) : null;
     const mediaUrl = req.body.media_url ? String(req.body.media_url).trim() : null;
@@ -906,31 +903,29 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
     if (vrsta !== "tekst" && !mediaUrl) return res.status(400).json({ ok: false, error: "Nedostaje fajl ili nalepnica." });
     if (mediaUrl && !mediaUrl.startsWith("/uploads/poruke/") && !(vrsta === "nalepnica" && /^https:\/\//i.test(mediaUrl))) return res.status(400).json({ ok: false, error: "Neispravna putanja medija." });
 
-    await turso.execute({
-      sql: `
-        INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at)
-        VALUES (?, ?, datetime('now'))
-        ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')
-      `,
-      args: [slug, me.id],
-    });
+    // Prisustvo i slanje poruke rade paralelno da ne čekamo dva DB zahteva jedan za drugim.
+    const [presence, inserted] = await Promise.all([
+      turso.execute({
+        sql: `INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at)
+              VALUES (?, ?, datetime('now'))
+              ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')`,
+        args: [slug, me.id],
+      }),
+      turso.execute({
+        sql: `INSERT INTO soba_poruke (soba_slug, posiljalac_id, vrsta, sadrzaj_tekst, media_url)
+              SELECT ?, ?, ?, ?, ?
+              WHERE EXISTS (SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1)
+              RETURNING id, poslato_at`,
+        args: [slug, me.id, vrsta, tekst, mediaUrl, slug],
+      }),
+    ]);
+    if (!inserted.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
 
-    const inserted = await turso.execute({
-      sql: "INSERT INTO soba_poruke (soba_slug, posiljalac_id, vrsta, sadrzaj_tekst, media_url) VALUES (?, ?, ?, ?, ?)",
-      args: [slug, me.id, vrsta, tekst, mediaUrl],
-    });
-
-    const saved = await turso.execute({
-      sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
-                   k.nadimak, k.avatar_url, k.uloga
-            FROM soba_poruke p JOIN korisnici k ON k.id = p.posiljalac_id WHERE p.id = ? LIMIT 1`,
-      args: [Number(inserted.lastInsertRowid)],
-    });
-    const m = saved.rows[0];
+    const m = inserted.rows[0];
     return res.status(201).json({ ok: true, id: Number(m.id), poruka: {
-      id: Number(m.id), posiljalac_id: Number(m.posiljalac_id), nadimak: m.nadimak,
-      avatar: m.avatar_url || DEFAULT_AVATAR, uloga: m.uloga, vrsta: m.vrsta,
-      sadrzaj_tekst: m.sadrzaj_tekst, media_url: m.media_url, poslato_at: m.poslato_at,
+      id: Number(m.id), posiljalac_id: me.id, nadimak: me.nadimak,
+      avatar: me.avatar || DEFAULT_AVATAR, uloga: me.uloga, vrsta,
+      sadrzaj_tekst: tekst, media_url: mediaUrl, poslato_at: m.poslato_at,
     } });
   } catch (err) {
     console.error("Room message error:", err);
@@ -949,22 +944,29 @@ app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
       return res.status(400).json({ ok: false, error: "Neispravna poruka." });
     }
 
-    const found = await turso.execute({
-      sql: "SELECT id, posiljalac_id FROM soba_poruke WHERE id = ? AND soba_slug = ? LIMIT 1",
-      args: [messageId, slug],
+    // Provera vlasništva i brisanje u jednom SQL zahtevu.
+    const deleted = await turso.execute({
+      sql: `DELETE FROM soba_poruke
+            WHERE id = ? AND soba_slug = ?
+              AND (
+                posiljalac_id = ?
+                OR ? = 'admin'
+                OR (? = 'moderator' AND EXISTS (
+                  SELECT 1 FROM soba_moderatori
+                  WHERE soba_slug = ? AND korisnik_id = ?
+                ))
+              )
+            RETURNING id`,
+      args: [messageId, slug, me.id, me.uloga, me.uloga, slug, me.id],
     });
-    if (!found.rows.length) return res.status(404).json({ ok: false, error: "Poruka više ne postoji." });
-
-    const isOwner = Number(found.rows[0].posiljalac_id) === me.id;
-    const isModerator = await canModerateRoom(me, slug);
-    if (!isOwner && !isModerator) {
+    if (!deleted.rows.length) {
+      const exists = await turso.execute({
+        sql: "SELECT 1 FROM soba_poruke WHERE id = ? AND soba_slug = ? LIMIT 1",
+        args: [messageId, slug],
+      });
+      if (!exists.rows.length) return res.status(404).json({ ok: false, error: "Poruka više ne postoji." });
       return res.status(403).json({ ok: false, error: "Možeš obrisati samo svoje poruke." });
     }
-
-    await turso.execute({
-      sql: "DELETE FROM soba_poruke WHERE id = ? AND soba_slug = ?",
-      args: [messageId, slug],
-    });
     return res.json({ ok: true, id: messageId });
   } catch (err) {
     console.error("Delete room message error:", err);
