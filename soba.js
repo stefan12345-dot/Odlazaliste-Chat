@@ -197,7 +197,7 @@
 
     const canSeeDelete = me && (
       Number(m.posiljalac_id) === Number(me.id) ||
-      ["admin", "moderator"].includes(me.uloga)
+      Boolean(me.can_moderate)
     );
     if (canSeeDelete) {
       const deleteBtn = document.createElement("button");
