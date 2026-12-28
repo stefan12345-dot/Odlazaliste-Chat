@@ -28,28 +28,21 @@
   const kmStatus = document.getElementById("km-status");
   const kmModBtn = document.getElementById("km-mod-btn");
   const kmDmLink = document.getElementById("km-dm-link");
+  const kickBtn = document.getElementById("km-kick-btn");
 
   let me = null;
   let guest = null;
   let selectedUser = null;
   let mediaRecorder = null;
   let audioChunks = [];
-  let kickBtn = null;
   let lastMessageId = 0;
   let pollBusy = false;
 
-  function ensureKickButton() {
-    if (!modalEl || kickBtn) return;
-    const actions = modalEl.querySelector(".viber-modal-actions");
-    if (!actions) return;
-
-    kickBtn = document.createElement("button");
-    kickBtn.type = "button";
-    kickBtn.className = "viber-btn-secondary";
-    kickBtn.textContent = "Izbaci iz sobe";
-    kickBtn.hidden = true;
-    kickBtn.addEventListener("click", async () => {
-      if (!selectedUser?.id) return;
+  kickBtn?.addEventListener("click", async () => {
+    if (!selectedUser?.id || kickBtn.disabled) return;
+    if (!confirm(`Da li sigurno želiš da izbaciš korisnika ${selectedUser.nadimak} iz ove sobe?`)) return;
+    kickBtn.disabled = true;
+    try {
       const res = await fetch(
         `/api/mod/sobe/${encodeURIComponent(slug)}/izbaci/${selectedUser.id}`,
         { method: "POST", credentials: "same-origin" }
@@ -62,13 +55,17 @@
       }
       kmStatus.style.color = "#0a5a2b";
       kmStatus.textContent = `${selectedUser.nadimak} je izbačen iz sobe.`;
+      kickBtn.hidden = true;
       await loadRoom();
-    });
-    actions.appendChild(kickBtn);
-  }
+    } catch {
+      kmStatus.hidden = false;
+      kmStatus.textContent = "Nema veze sa serverom. Pokušaj ponovo.";
+    } finally {
+      kickBtn.disabled = false;
+    }
+  });
 
   function openUserModal(user) {
-    ensureKickButton();
     selectedUser = user;
     if (!modalEl) return;
 
@@ -89,7 +86,7 @@
     kmStatus.style.color = "";
 
     const isAdmin = me && me.uloga === "admin";
-    const canKickInThisRoom = Boolean(me?.can_moderate);
+    const canKickInThisRoom = me?.uloga === "admin" || (me?.uloga === "moderator" && Boolean(me?.can_moderate));
     const canPromote = isAdmin && !user.je_gost && user.uloga === "korisnik" && user.id !== me.id;
     kmModBtn.hidden = !canPromote;
 
