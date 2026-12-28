@@ -547,7 +547,7 @@
   const attachmentPreview = document.createElement("div");
   attachmentPreview.className = "soba-attachment-preview";
   attachmentPreview.hidden = true;
-  attachmentPreview.style.cssText = "display:flex;align-items:center;gap:10px;padding:7px 10px;margin:8px 0;border:1px dashed #8aa8c4;background:#fff;font-size:13px;";
+  attachmentPreview.style.cssText = "align-items:center;gap:10px;padding:7px 10px;margin:8px 0;border:1px dashed #8aa8c4;background:#fff;font-size:13px;";
   const attachmentLabel = document.createElement("span");
   attachmentLabel.style.flex = "1";
   const removeAttachmentBtn = document.createElement("button");
@@ -560,6 +560,7 @@
   function clearPendingAttachment() {
     pendingAttachment = null;
     attachmentPreview.hidden = true;
+    attachmentPreview.style.display = "none";
     attachmentLabel.textContent = "";
   }
 
@@ -567,6 +568,7 @@
     pendingAttachment = { url, kind, filename };
     attachmentLabel.textContent = `Prilog spreman: ${filename || (kind === "audio" ? "Glasovna poruka" : kind === "video" ? "Video" : "Slika")} — biće poslat uz poruku.`;
     attachmentPreview.hidden = false;
+    attachmentPreview.style.display = "flex";
   }
 
   removeAttachmentBtn.addEventListener("click", clearPendingAttachment);
