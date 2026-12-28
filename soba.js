@@ -392,16 +392,18 @@
       const data = await res.json();
       if (!data?.ok) return;
       const beforeBottom = porukeEl.scrollHeight - porukeEl.scrollTop - porukeEl.clientHeight < 80;
-      for (const m of data.poruke || []) {
-        if (!porukeEl.querySelector(`[data-message-id="${Number(m.id)}"]`)) renderMessage(m);
-      }
+
+      // Delta odgovor sadrži i podatke o prijavljenom korisniku.
+      // applyRoomData ažurira me, gosta, napomenu i listu članova,
+      // bez brisanja već prikazanih poruka jer je data.delta = true.
+      applyRoomData(data);
+
       if (Array.isArray(data.activeIds)) {
         const active = new Set(data.activeIds.map(Number));
         porukeEl.querySelectorAll("[data-message-id]").forEach((node) => {
           if (!active.has(Number(node.dataset.messageId))) node.remove();
         });
       }
-      if (Array.isArray(data.clanovi)) renderMembers(data.clanovi);
       if (data.poruke?.length && beforeBottom) porukeEl.scrollTop = porukeEl.scrollHeight;
     } catch (err) { console.warn("Room update failed:", err); }
     finally { pollBusy = false; }
