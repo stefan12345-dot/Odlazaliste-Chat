@@ -646,14 +646,13 @@ async function renderRoomPage(req, res, next) {
       getSessionUser(req).catch(() => null),
     ]);
 
-    const roomState = await buildRoomState(slug, req, res, user).catch(() => null);
+    // HTML se šalje odmah; poruke i članovi se učitavaju kroz API nakon prikaza stranice.
     const htmlWithSlug = rawHtml.replace(/data-soba="[^"]*"/, `data-soba="${escapeHtml(slug)}"`);
     const withNav = injectNavUser(htmlWithSlug, user);
-    const payload = roomState || { ok: false, slug, poruke: [], clanovi: [] };
 
     res.setHeader("Cache-Control", "no-store");
-    res.setHeader("X-Room-Ssr", "1");
-    res.type("html").send(injectRoomState(withNav, payload));
+    res.setHeader("X-Room-Ssr", "0");
+    res.type("html").send(injectRoomState(withNav, { ok: false, slug, poruke: [], clanovi: [] }));
   } catch (err) {
     if (err?.code === "ENOENT") return next();
     next(err);
