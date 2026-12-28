@@ -1312,10 +1312,6 @@ app.post("/api/mod/sobe/:slug/vrati/:userId", async (req, res) => {
       args: [slug, targetId],
     });
     if (!restored.rows.length) return res.status(404).json({ ok: false, error: "Korisnik nije na spisku izbačenih." });
-    await turso.execute({
-      sql: "INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')",
-      args: [slug, targetId],
-    });
     return res.json({ ok: true, user_id: targetId, soba_slug: slug });
   } catch (err) {
     console.error("Restore room user error:", err);
