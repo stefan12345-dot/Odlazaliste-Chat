@@ -1624,3 +1624,269 @@ main.soba-cet {
 .soba-status.is-idle {
     color: #6b7f91;
 }
+
+/* Chat sobe: zauzimaju sav prostor ispod zaglavlja i navigacije */
+body:has(main.soba-cet) {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+}
+
+body:has(main.soba-cet) > .marquee,
+body:has(main.soba-cet) > header,
+body:has(main.soba-cet) > nav {
+    flex: 0 0 auto;
+}
+
+body:has(main.soba-cet) > header {
+    height: 110px;
+}
+
+main.soba-cet {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: 12px;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0 12px 12px;
+    overflow: hidden;
+}
+
+.soba-kanal-head {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    flex: 0 0 auto;
+    padding: 11px 15px;
+    overflow: visible;
+}
+
+.soba-kanal,
+.soba-clanovi {
+    height: 100%;
+    min-height: 0;
+    border-radius: 7px;
+}
+
+.soba-poruke {
+    min-height: 0;
+    overscroll-behavior: contain;
+}
+
+.soba-composer {
+    flex: 0 0 auto;
+}
+
+.soba-composer textarea {
+    min-height: 58px;
+    max-height: 140px;
+    resize: vertical;
+}
+
+.soba-clanovi-lista {
+    min-height: 0;
+    overscroll-behavior: contain;
+}
+
+@media (max-width: 820px) {
+    body:has(main.soba-cet) {
+        overflow: hidden;
+    }
+
+    body:has(main.soba-cet) > header {
+        height: 78px;
+        min-height: 78px;
+    }
+
+    body:has(main.soba-cet) .logo img,
+    body:has(main.soba-cet) .smajli img {
+        max-height: 62px;
+    }
+
+    main.soba-cet {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 7px;
+        padding: 0 7px 7px;
+    }
+
+    .soba-kanal {
+        grid-row: 1;
+        min-height: 0;
+    }
+
+    .soba-clanovi {
+        grid-row: 2;
+        max-height: 112px;
+        min-height: 0;
+        border-radius: 6px;
+    }
+
+    .soba-clanovi-head {
+        flex: 0 0 auto;
+        padding: 5px 10px;
+    }
+
+    .soba-clanovi-head h2 {
+        font-size: 13px;
+    }
+
+    .soba-clanovi-lista {
+        flex: 1 1 auto;
+        flex-direction: row;
+        align-items: center;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 5px 7px;
+    }
+
+    .soba-clan-btn {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 145px;
+        padding: 5px 7px;
+    }
+
+    .soba-prisustvo-napomena {
+        margin: 3px 8px;
+        font-size: 11px;
+    }
+
+    .soba-kanal-head {
+        padding: 8px 10px;
+        gap: 7px;
+    }
+
+    .soba-kanal-head h1 {
+        font-size: 16px;
+    }
+
+    .soba-kanal-head p {
+        font-size: 11px;
+    }
+
+    .soba-prečice {
+        gap: 4px;
+    }
+
+    .soba-prečice a {
+        padding: 3px 7px;
+        font-size: 11px;
+    }
+
+    .soba-poruke {
+        padding: 9px;
+        gap: 7px;
+    }
+
+    .soba-poruka {
+        padding: 8px 10px;
+    }
+
+    .soba-composer {
+        gap: 6px;
+        padding: 7px;
+    }
+
+    .soba-composer textarea {
+        min-height: 48px;
+        max-height: 100px;
+        padding: 8px 10px;
+        font-size: 16px;
+    }
+
+    .soba-composer-actions {
+        gap: 6px;
+    }
+
+    .soba-media-btns {
+        gap: 5px;
+    }
+
+    .soba-composer .viber-tool-btn {
+        width: 36px;
+        height: 36px;
+    }
+
+    .soba-composer .viber-send-btn {
+        min-height: 36px;
+        padding: 7px 11px;
+    }
+}
+
+@media (max-width: 480px) {
+    body:has(main.soba-cet) > .marquee {
+        height: 34px;
+        flex-basis: 34px;
+    }
+
+    body:has(main.soba-cet) > header {
+        height: 64px;
+        min-height: 64px;
+        padding: 5px 9px;
+    }
+
+    body:has(main.soba-cet) .logo img,
+    body:has(main.soba-cet) .smajli img {
+        max-height: 52px;
+    }
+
+    body:has(main.soba-cet) > nav {
+        gap: 4px;
+        padding: 5px;
+        margin: 0 5px 6px;
+    }
+
+    body:has(main.soba-cet) > nav a {
+        padding: 5px 7px;
+        font-size: 11px;
+    }
+
+    main.soba-cet {
+        gap: 5px;
+        padding: 0 5px 5px;
+    }
+
+    .soba-clanovi {
+        max-height: 94px;
+    }
+
+    .soba-kanal-head {
+        align-items: flex-start;
+    }
+
+    .soba-kanal-head h1 {
+        font-size: 15px;
+    }
+
+    .soba-prečice a {
+        font-size: 10px;
+        padding: 3px 6px;
+    }
+
+    .soba-poruka-tekst {
+        font-size: 13px;
+    }
+
+    .soba-composer textarea {
+        min-height: 44px;
+    }
+
+    .soba-composer .viber-send-btn span {
+        display: none;
+    }
+
+    .soba-composer .viber-send-btn {
+        width: 38px;
+        padding: 0;
+        justify-content: center;
+    }
+}
