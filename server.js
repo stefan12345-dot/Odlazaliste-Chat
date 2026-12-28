@@ -1339,7 +1339,8 @@ app.put("/api/podesavanja", async (req, res) => {
     if (!ime || ime.length > 60) return res.status(400).json({ ok: false, error: "Ime mora imati 1–60 karaktera." });
     if (nadimak.length < 2 || nadimak.length > 30) return res.status(400).json({ ok: false, error: "Nadimak mora imati 2–30 karaktera." });
     if (!/^\\d{4,12}$/.test(korisnickiId)) return res.status(400).json({ ok: false, error: "Korisnički ID mora imati 4–12 cifara." });
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datumRodjenja) || new Date(`${datumRodjenja}T00:00:00Z`).toISOString().slice(0, 10) !== datumRodjenja) return res.status(400).json({ ok: false, error: "Unesi ispravan datum rođenja." });
+    const parsedBirthDate = new Date(`${datumRodjenja}T00:00:00Z`);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datumRodjenja) || Number.isNaN(parsedBirthDate.getTime()) || parsedBirthDate.toISOString().slice(0, 10) !== datumRodjenja) return res.status(400).json({ ok: false, error: "Unesi ispravan datum rođenja." });
     if (!trenutnaSifra) return res.status(400).json({ ok: false, error: "Unesi trenutnu šifru da potvrdiš izmene." });
     if (novaSifra && novaSifra.length < 6) return res.status(400).json({ ok: false, error: "Nova šifra mora imati najmanje 6 karaktera." });
     const current = await turso.execute({ sql: "SELECT sifra_hash FROM korisnici WHERE id = ? LIMIT 1", args: [me.id] });
