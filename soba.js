@@ -269,10 +269,12 @@
       head.appendChild(repBtn);
     }
 
-    const canSeeDelete = me && (
-      Number(m.posiljalac_id) === Number(me.id) ||
-      Boolean(me.can_moderate)
-    );
+    const canSeeDelete =
+      (me && (
+        Number(m.posiljalac_id) === Number(me.id) ||
+        Boolean(me.can_moderate)
+      )) ||
+      (!me && guest?.guest_id && m.guest_id && String(guest.guest_id) === String(m.guest_id));
     if (canSeeDelete) {
       const deleteBtn = document.createElement("button");
       deleteBtn.type = "button";
@@ -581,14 +583,7 @@
     textarea.focus();
   }
 
-  const stickerEmojis = {
-    "7G9b-heart-eyes.gif": "😍",
-    "7G8Z-dizzy.gif": "😵‍💫",
-    "7G9n-blowing-a-kiss.gif": "😘",
-    "7Gas-rainbow-heart.gif": "💖🌈",
-    "7G8N-crying.gif": "😢",
-    "7G9X-party-face.gif": "🥳"
-  };
+
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -611,9 +606,9 @@
   stickerTray?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-sticker]");
     if (!btn) return;
-    const filename = String(btn.dataset.sticker || "").split("/").pop();
-    const emoji = stickerEmojis[filename] || "🙂";
-    insertAtCursor(emoji);
+    const stickerUrl = String(btn.dataset.sticker || "");
+    if (!/^https:\/\//i.test(stickerUrl)) return;
+    setPendingAttachment(stickerUrl, "nalepnica", "Pixel nalepnica");
     stickerTray.hidden = true;
   });
 
