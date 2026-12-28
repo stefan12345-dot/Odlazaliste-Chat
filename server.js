@@ -1075,6 +1075,23 @@ app.post("/api/privatne-sobe", async (req, res) => {
     const sifra = String(req.body.sifra || "");
     if (naziv.length < 3 || naziv.length > 40) return res.status(400).json({ ok: false, error: "Ime grupe mora imati 3–40 karaktera." });
     if (sifra.length < 4 || sifra.length > 80) return res.status(400).json({ ok: false, error: "Tajna šifra mora imati 4–80 karaktera." });
+
+    // Proveri da li se ista tajna šifra već koristi u nekoj aktivnoj privatnoj grupi.
+    // Hash ima nasumični salt, zato se postojeće šifre proveravaju pomoću verifyPassword.
+    const postojeceGrupe = await turso.execute({
+      sql: "SELECT sifra_hash FROM privatne_sobe WHERE aktivna = 1",
+      args: [],
+    });
+    const sifraVecPostoji = postojeceGrupe.rows.some(grupa =>
+      verifyPassword(sifra, grupa.sifra_hash)
+    );
+    if (sifraVecPostoji) {
+      return res.status(409).json({
+        ok: false,
+        error: "Ova tajna šifra je već zauzeta. Izaberi neku drugu šifru koja se ne koristi ni u jednoj privatnoj grupi.",
+      });
+    }
+
     const slug = "priv-" + crypto.randomBytes(7).toString("hex");
     await turso.execute({
       sql: "INSERT INTO sobe (slug, naziv, opis, aktivan) VALUES (?, ?, 'Privatna grupa', 1)",
