@@ -337,6 +337,45 @@ function injectInboxState(html, state) {
 
 let lastPresenceCleanupAt = 0;
 
+async function buildRoomMembers(slug) {
+  const [users, guests] = await Promise.all([
+    turso.execute({
+      sql: `
+        SELECT k.id, k.ime, k.nadimak, k.avatar_url, k.uloga,
+               CASE WHEN sp.vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
+        FROM soba_prisustvo sp
+        JOIN korisnici k ON k.id = sp.korisnik_id
+        WHERE sp.soba_slug = ? AND k.aktivan = 1
+        ORDER BY aktivan_u_sobi DESC, CASE k.uloga WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, k.nadimak ASC
+      `,
+      args: [slug],
+    }),
+    turso.execute({
+      sql: `
+        SELECT guest_id, nadimak,
+               CASE WHEN vidjen_at >= datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS aktivan_u_sobi
+        FROM soba_gosti_prisustvo
+        WHERE soba_slug = ?
+        ORDER BY aktivan_u_sobi DESC, nadimak ASC
+      `,
+      args: [slug],
+    }),
+  ]);
+
+  return [
+    ...users.rows.map((c) => ({
+      id: Number(c.id), ime: c.ime, nadimak: c.nadimak,
+      avatar: c.avatar_url || DEFAULT_AVATAR, uloga: c.uloga,
+      je_gost: false, aktivan_u_sobi: Boolean(Number(c.aktivan_u_sobi)),
+    })),
+    ...guests.rows.map((g) => ({
+      id: null, guest_id: g.guest_id, ime: "Gost", nadimak: g.nadimak,
+      avatar: GUEST_AVATAR, uloga: "gost", je_gost: true,
+      aktivan_u_sobi: Boolean(Number(g.aktivan_u_sobi)),
+    })),
+  ];
+}
+
 async function buildRoomState(slug, req, res, preloadedUser = undefined) {
   const sobaRes = await turso.execute({
     sql: "SELECT slug, naziv, opis FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1",
@@ -765,31 +804,60 @@ app.post("/api/logout", (req, res) => {
 app.get("/api/sobe/:slug/poruke", async (req, res) => {
   try {
     const slug = sanitizeSlug(req.params.slug);
+    const hasAfter = Object.prototype.hasOwnProperty.call(req.query, "after");
     const afterId = Number(req.query.after);
-    if (Number.isSafeInteger(afterId) && afterId > 0) {
-      const room = await turso.execute({ sql: "SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1", args: [slug] });
+    if (hasAfter && Number.isSafeInteger(afterId) && afterId >= 0) {
+      const room = await turso.execute({
+        sql: "SELECT 1 FROM sobe WHERE slug = ? AND aktivan = 1 LIMIT 1",
+        args: [slug],
+      });
       if (!room.rows.length) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
+
       if (req.query.touch === "1") {
         const me = await getSessionUser(req);
-        if (me) await turso.execute({ sql: "INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')", args: [slug, me.id] });
-        else {
+        if (me) {
+          await turso.execute({
+            sql: "INSERT INTO soba_prisustvo (soba_slug, korisnik_id, vidjen_at) VALUES (?, ?, datetime('now')) ON CONFLICT(soba_slug, korisnik_id) DO UPDATE SET vidjen_at = datetime('now')",
+            args: [slug, me.id],
+          });
+        } else {
           const guest = getOrCreateGuest(req, res);
-          await turso.execute({ sql: "INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at) VALUES (?, ?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')", args: [slug, guest.guestId, guest.nadimak] });
+          await turso.execute({
+            sql: "INSERT INTO soba_gosti_prisustvo (soba_slug, guest_id, nadimak, vidjen_at) VALUES (?, ?, ?, datetime('now')) ON CONFLICT(soba_slug, guest_id) DO UPDATE SET nadimak = excluded.nadimak, vidjen_at = datetime('now')",
+            args: [slug, guest.guestId, guest.nadimak],
+          });
         }
       }
-      const rows = await turso.execute({
-        sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
-                     k.nadimak, k.avatar_url, k.uloga
-              FROM soba_poruke p JOIN korisnici k ON k.id = p.posiljalac_id
-              WHERE p.soba_slug = ? AND p.id > ? ORDER BY p.id ASC LIMIT 100`,
-        args: [slug, afterId],
+
+      const [rows, activeRows, clanovi] = await Promise.all([
+        turso.execute({
+          sql: `SELECT p.id, p.posiljalac_id, p.vrsta, p.sadrzaj_tekst, p.media_url, p.poslato_at,
+                       k.nadimak, k.avatar_url, k.uloga
+                FROM soba_poruke p JOIN korisnici k ON k.id = p.posiljalac_id
+                WHERE p.soba_slug = ? AND p.id > ? ORDER BY p.id ASC LIMIT 100`,
+          args: [slug, afterId],
+        }),
+        turso.execute({
+          sql: "SELECT id FROM soba_poruke WHERE soba_slug = ? ORDER BY id DESC LIMIT 120",
+          args: [slug],
+        }),
+        buildRoomMembers(slug),
+      ]);
+
+      return res.json({
+        ok: true,
+        delta: true,
+        poruke: rows.rows.map((m) => ({
+          id: Number(m.id), posiljalac_id: Number(m.posiljalac_id),
+          nadimak: m.nadimak, avatar: m.avatar_url || DEFAULT_AVATAR,
+          uloga: m.uloga, vrsta: m.vrsta, sadrzaj_tekst: m.sadrzaj_tekst,
+          media_url: m.media_url, poslato_at: m.poslato_at,
+        })),
+        activeIds: activeRows.rows.map((m) => Number(m.id)),
+        clanovi,
       });
-      return res.json({ ok: true, delta: true, poruke: rows.rows.map(m => ({
-        id: Number(m.id), posiljalac_id: Number(m.posiljalac_id), nadimak: m.nadimak,
-        avatar: m.avatar_url || DEFAULT_AVATAR, uloga: m.uloga, vrsta: m.vrsta,
-        sadrzaj_tekst: m.sadrzaj_tekst, media_url: m.media_url, poslato_at: m.poslato_at,
-      })) });
     }
+
     const state = await buildRoomState(slug, req, res);
     if (!state) return res.status(404).json({ ok: false, error: "Soba ne postoji." });
     return res.json(state);
@@ -864,6 +932,40 @@ app.post("/api/sobe/:slug/poruke", async (req, res) => {
   } catch (err) {
     console.error("Room message error:", err);
     return res.status(500).json({ ok: false, error: "Greška na serveru." });
+  }
+});
+
+app.post("/api/sobe/:slug/poruke/:messageId/obrisi", async (req, res) => {
+  try {
+    const me = await getSessionUser(req);
+    if (!me) return res.status(401).json({ ok: false, error: "Moraš biti prijavljen." });
+
+    const slug = sanitizeSlug(req.params.slug);
+    const messageId = Number(req.params.messageId);
+    if (!Number.isSafeInteger(messageId) || messageId <= 0) {
+      return res.status(400).json({ ok: false, error: "Neispravna poruka." });
+    }
+
+    const found = await turso.execute({
+      sql: "SELECT id, posiljalac_id FROM soba_poruke WHERE id = ? AND soba_slug = ? LIMIT 1",
+      args: [messageId, slug],
+    });
+    if (!found.rows.length) return res.status(404).json({ ok: false, error: "Poruka više ne postoji." });
+
+    const isOwner = Number(found.rows[0].posiljalac_id) === me.id;
+    const isModerator = await canModerateRoom(me, slug);
+    if (!isOwner && !isModerator) {
+      return res.status(403).json({ ok: false, error: "Možeš obrisati samo svoje poruke." });
+    }
+
+    await turso.execute({
+      sql: "DELETE FROM soba_poruke WHERE id = ? AND soba_slug = ?",
+      args: [messageId, slug],
+    });
+    return res.json({ ok: true, id: messageId });
+  } catch (err) {
+    console.error("Delete room message error:", err);
+    return res.status(500).json({ ok: false, error: "Greška pri brisanju poruke." });
   }
 });
 
