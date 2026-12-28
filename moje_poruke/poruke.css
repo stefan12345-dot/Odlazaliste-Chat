@@ -1,0 +1,50 @@
+/* Moje poruke — jednostavan retro web/HTML izgled */
+main.main4{display:grid;grid-template-columns:260px minmax(0,1fr);width:calc(100% - 28px);max-width:1050px;height:620px;min-height:500px;margin:16px auto 28px;padding:0;background:#fff;border:1px solid #777;border-radius:0;box-shadow:none;overflow:hidden;text-align:left}
+main.main4 .viber-sidebar{display:flex;flex-direction:column;min-height:0;background:#f4f4f4;border-right:1px solid #999}
+main.main4 .viber-sidebar-head{padding:9px;background:#e6e6e6;border-bottom:1px solid #999}
+main.main4 .viber-sidebar-top{margin:0 0 8px}
+main.main4 .viber-sidebar-top h2{margin:0;color:#222;font:bold 17px Georgia,serif;text-shadow:none}
+main.main4 .viber-sidebar-top h2 i{color:#315f82;filter:none}
+main.main4 .viber-add-btn{padding:5px 8px;border:1px solid #888;border-radius:2px;background:#fafafa;color:#222;box-shadow:none;font:12px Arial,sans-serif}
+main.main4 .viber-add-btn:hover{background:#eaf2f8;filter:none}
+main.main4 .viber-search-wrap input{padding:6px 7px 6px 27px;border:1px solid #999;border-radius:0;background:#fff;font:13px Arial,sans-serif}
+main.main4 .viber-search-wrap i{left:8px;color:#555}
+main.main4 .viber-chat-list{flex:1;overflow-y:auto}
+main.main4 .viber-chat-item{gap:8px;padding:8px;border:0;border-bottom:1px solid #d0d0d0;border-radius:0;background:#fff;text-align:left}
+main.main4 .viber-chat-item:nth-child(even){background:#f7f7f7}
+main.main4 .viber-chat-item:hover{background:#e9f2f8}
+main.main4 .viber-chat-item.active{padding-left:5px;background:#e1edf5;border-left:3px solid #315f82}
+main.main4 .viber-chat-item img{width:38px;height:38px;border:1px solid #999;border-radius:0}
+main.main4 .viber-chat-name{color:#064f83;font:bold 13px Arial,sans-serif}
+main.main4 .viber-chat-name small,main.main4 .viber-chat-preview{color:#666;font-size:11px}
+main.main4 .viber-thread{display:flex;flex-direction:column;min-height:0;background:#fff}
+main.main4 .viber-thread-header{padding:8px 12px;background:#e9e9e9;border-bottom:1px solid #999}
+main.main4 .viber-peer-info{gap:9px}
+main.main4 .viber-peer-info img{width:38px;height:38px;border:1px solid #999;border-radius:0}
+main.main4 .viber-peer-info strong{color:#222;font:bold 14px Arial,sans-serif}
+main.main4 .viber-peer-info small{color:#555;font-size:11px}
+main.main4 .viber-peer-info small i{color:#315f82}
+main.main4 .viber-messages{flex:1;overflow-y:auto;padding:12px;background:#fff;gap:8px}
+main.main4 .viber-msg{display:flex}
+main.main4 .viber-bubble{max-width:min(75%,440px);padding:7px 9px 5px;border:1px solid #b8c5ce;border-radius:3px;box-shadow:none}
+main.main4 .viber-msg.incoming .viber-bubble{background:#f2f5f7;color:#222;border-color:#c2cbd1;border-radius:3px}
+main.main4 .viber-msg.outgoing .viber-bubble{background:#e5f0f7;color:#173e58;border-color:#9eb8c9;border-radius:3px}
+main.main4 .viber-bubble p{font:13px/1.45 Arial,sans-serif}
+main.main4 .viber-time{font:10px Arial,sans-serif;color:#666}
+main.main4 .viber-bubble.sticker{background:transparent!important;border:0!important}
+main.main4 .viber-sticker-tray{padding:8px;background:#f1f1f1;border-top:1px solid #aaa}
+main.main4 .viber-sticker-tray button{padding:3px;border:1px solid #aaa;border-radius:0;background:#fff}
+main.main4 .viber-composer{gap:5px;padding:8px;background:#e9e9e9;border-top:1px solid #999}
+main.main4 .viber-tool-btn{width:32px;height:32px;padding:0;border:1px solid #888;border-radius:2px;background:#fafafa;color:#333;box-shadow:none}
+main.main4 .viber-tool-btn:active,main.main4 .viber-tool-btn.active{background:#dceaf3;color:#174b70;border-color:#557d98;transform:none}
+main.main4 .viber-composer input[type=text]{min-width:0;padding:7px 8px;border:1px solid #888;border-radius:0;background:#fff;font:13px Arial,sans-serif}
+main.main4 .viber-send-btn{padding:7px 11px;border:1px solid #666;border-radius:2px;background:#d9e5ed;color:#183d55;text-shadow:none;box-shadow:none;font:12px Arial,sans-serif}
+main.main4 .viber-send-btn:hover{background:#c9dce9;filter:none}
+main.main4 .viber-modal-backdrop{background:rgba(0,0,0,.35);backdrop-filter:none}
+main.main4 .viber-modal{padding:14px;border:1px solid #777;border-radius:0;background:#f5f5f5;box-shadow:2px 3px 10px #555}
+main.main4 .viber-modal-head h3{color:#222;font:bold 16px Georgia,serif}
+main.main4 .viber-modal-close,main.main4 .viber-btn-secondary{border:1px solid #888;border-radius:2px;background:#eee;color:#222}
+main.main4 .viber-modal input[type=text]{padding:7px;border:1px solid #888;border-radius:0}
+main.main4 .viber-modal label{color:#333}
+@media(max-width:760px){main.main4{grid-template-columns:1fr;width:calc(100% - 12px);height:auto;min-height:0;margin:10px auto 22px}.viber-sidebar{max-height:190px;border-right:0;border-bottom:1px solid #999}.viber-thread{min-height:440px}.viber-messages{min-height:300px;max-height:none}}
+@media(max-width:600px){main.main4 .viber-send-btn span{display:inline}main.main4 .viber-send-btn{width:auto;height:32px;padding:7px 9px}main.main4 .viber-composer{flex-wrap:wrap}main.main4 .viber-composer input[type=text]{flex:1 1 120px}}
