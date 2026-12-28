@@ -46,7 +46,7 @@
     const enabled = Boolean(activePeer);
     if (msgInput) {
       msgInput.disabled = !enabled;
-      msgInput.placeholder = enabled
+      msgInput.dataset.placeholder = enabled
         ? `Napiši poruku za ${activePeer.nadimak}...`
         : "Prvo izaberi ili dodaj kontakt...";
     }
