@@ -87,7 +87,11 @@
   <h2 class="upadaj">Upadajjj</h2>
 <p>Odlutalište Chat je online mesto za druženje, upoznavanje i razgovor. Izaberi chat sobu i upoznaj nove ljude!</p>
 
-<input type="text" placeholder="Unesi nadimak..."><button class="sumbit" type="submit">Udji u sobu</button>
+<form id="guest-entry-form" class="guest-entry-form">
+  <input id="guest-nickname" name="nadimak" type="text" placeholder="Unesi nadimak..." minlength="2" maxlength="24" autocomplete="nickname" required>
+  <button class="sumbit" type="submit">Udji u sobu</button>
+  <p id="guest-entry-error" class="guest-entry-error" role="alert" hidden></p>
+</form>
 
 <p class="napomena">Napomena: Vaš nadimak se čuva samo ovaj put i vaše poruke koje pošaljete neće biti vidljive vama. Da bi ste čuvali svoje poruke i ostalo, potrebno je da se registrujete.</p>
 
@@ -160,4 +164,5 @@
   
 </body>
 <script src="/script.js"></script>
+<script src="/js/gost-ulaz.js"></script>
 </html>
