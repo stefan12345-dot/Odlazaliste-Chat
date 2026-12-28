@@ -96,10 +96,14 @@
                         <button type="button" class="viber-tool-btn" id="soba-record-btn" title="Snimi glas">
                             <i class="fa-solid fa-microphone"></i>
                         </button>
-                        <label class="viber-tool-btn" title="Pošalji video">
-                            <i class="fa-solid fa-video"></i>
-                            <input type="file" id="soba-video-input" accept="video/mp4,video/webm,video/quicktime" hidden>
-                        </label>
+                        <button type="button" class="viber-tool-btn soba-media-upload" id="soba-image-btn" title="Pošalji sliku">
+                            <i class="fa-solid fa-camera"></i><span>Slika</span>
+                        </button>
+                        <input type="file" id="soba-image-input" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+                        <button type="button" class="viber-tool-btn soba-media-upload" id="soba-video-btn" title="Pošalji video">
+                            <i class="fa-solid fa-video"></i><span>Video</span>
+                        </button>
+                        <input type="file" id="soba-video-input" accept="video/mp4,video/webm,video/quicktime" hidden>
                     </div>
                     <button type="submit" class="viber-send-btn">
                         <i class="fa-solid fa-paper-plane"></i>
