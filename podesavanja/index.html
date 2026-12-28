@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Odlutalište Chat - Podešavanja</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/css/podesavanja.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" referrerpolicy="no-referrer">
+</head>
+<body>
+  <div class="marquee"><div class="marquee-content">
+    <img src="https://img.glittergfx.com/gifs/cartoons/1TAq-kitty-marie.gif" alt="">
+    <span>Dobrodošli na Odlutalište Chat! Mesto za druženje, upoznavanje i zabavu!</span>
+    <img src="https://img.glittergfx.com/gifs/love/WbT-awesome-rainbow-scribbly-heart.gif" alt="">
+  </div></div>
+  <header>
+    <div class="logo"><a href="/"><img src="https://www.gigaglitters.com/g/0dwfq44fdqy.gif" width="458" height="82" alt="Odlutalište chat glitter" referrerpolicy="no-referrer"></a></div>
+    <div class="smajli"><img src="https://img.glittergfx.com/gifs/cute/1uBX-smile.gif" alt="Zdravoo"></div>
+  </header>
+  <nav>
+    <a href="/">Početna</a>
+    <a href="/javne_sobe/">Sobe</a>
+    <a href="/moje_poruke/">Moje poruke</a>
+    <a href="/pravila/">Pravila bontona</a>
+    <a href="/prijavi_se/">Prijavi se</a>
+    <a href="/registruj_se/">Registruj se</a>
+  </nav>
+
+  <main class="podesavanja-main">
+    <h1><i class="fa-solid fa-gear"></i> Podešavanja naloga</h1>
+    <p class="podesavanja-uvod">Ovde možeš da promeniš podatke svog naloga i profilnu sliku.</p>
+
+    <section class="podesavanja-sekcija">
+      <h2>Profilna slika</h2>
+      <div class="podesavanja-avatar-red">
+        <img id="avatar-preview" src="" alt="Tvoja profilna slika">
+        <div>
+          <label class="podesavanja-dugme" for="avatar-file"><i class="fa-solid fa-image"></i> Izaberi sliku</label>
+          <input id="avatar-file" type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+          <p class="podesavanja-napomena">JPG, PNG, GIF ili WEBP. Najviše 4 MB.</p>
+          <p id="avatar-status" class="podesavanja-status" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <form id="settings-form" class="podesavanja-sekcija">
+      <h2>Podaci naloga</h2>
+      <label for="ime">Ime</label>
+      <input id="ime" name="ime" maxlength="60" required>
+      <label for="nadimak">Nadimak</label>
+      <input id="nadimak" name="nadimak" minlength="2" maxlength="30" required autocomplete="nickname">
+      <small id="nadimak-status" class="podesavanja-provera"></small>
+      <label for="korisnicki-id">Korisnički ID</label>
+      <input id="korisnicki-id" name="korisnicki_id" inputmode="numeric" pattern="[0-9]{4,12}" minlength="4" maxlength="12" required>
+      <small id="id-status" class="podesavanja-provera"></small>
+      <p class="podesavanja-napomena">ID možeš da menjaš. Stari interni ID naloga ostaje sačuvan zbog poruka i članstva u sobama.</p>
+
+      <h2 class="podesavanja-podnaslov">Promena šifre</h2>
+      <label for="trenutna-sifra">Trenutna šifra <span>*</span></label>
+      <input id="trenutna-sifra" name="trenutna_sifra" type="password" autocomplete="current-password" required>
+      <label for="nova-sifra">Nova šifra</label>
+      <input id="nova-sifra" name="nova_sifra" type="password" autocomplete="new-password" placeholder="Ostavi prazno ako ne menjaš šifru">
+      <label for="ponovi-sifru">Ponovi novu šifru</label>
+      <input id="ponovi-sifru" type="password" autocomplete="new-password">
+      <p class="podesavanja-napomena">Trenutna šifra je potrebna da bi se sačuvale izmene.</p>
+      <p id="settings-status" class="podesavanja-status" role="status" aria-live="polite"></p>
+      <button class="podesavanja-dugme" id="save-settings" type="submit"><i class="fa-solid fa-floppy-disk"></i> Sačuvaj izmene</button>
+    </form>
+  </main>
+
+  <script src="/script.js"></script>
+  <script src="/js/podesavanja.js"></script>
+</body>
+</html>
