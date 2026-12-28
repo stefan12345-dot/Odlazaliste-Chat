@@ -393,10 +393,19 @@
       if (!data?.ok) return;
       const beforeBottom = porukeEl.scrollHeight - porukeEl.scrollTop - porukeEl.clientHeight < 80;
 
-      // Delta odgovor sadrži i podatke o prijavljenom korisniku.
-      // applyRoomData ažurira me, gosta, napomenu i listu članova,
-      // bez brisanja već prikazanih poruka jer je data.delta = true.
-      applyRoomData(data);
+      // Osveži stanje prijave i kada se korisnik prijavi dok je soba otvorena.
+      if (Object.prototype.hasOwnProperty.call(data, "me")) {
+        me = data.me || null;
+        if (napomenaEl) napomenaEl.hidden = Boolean(me);
+        if (opisEl) {
+          opisEl.textContent = `${data.soba?.opis || "Javni čet"} • ${me?.nadimak || guest?.nadimak || "Gost"}`;
+        }
+      }
+
+      for (const m of data.poruke || []) {
+        if (!porukeEl.querySelector(`[data-message-id="${Number(m.id)}"]`)) renderMessage(m);
+      }
+      if (Array.isArray(data.clanovi)) renderMembers(data.clanovi);
 
       if (Array.isArray(data.activeIds)) {
         const active = new Set(data.activeIds.map(Number));
