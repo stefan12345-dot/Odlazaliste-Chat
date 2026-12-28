@@ -445,12 +445,6 @@
       }
       if (Array.isArray(data.clanovi)) renderMembers(data.clanovi);
 
-      if (Array.isArray(data.activeIds)) {
-        const active = new Set(data.activeIds.map(Number));
-        porukeEl.querySelectorAll("[data-message-id]").forEach((node) => {
-          if (!active.has(Number(node.dataset.messageId))) node.remove();
-        });
-      }
       if (data.poruke?.length && beforeBottom) porukeEl.scrollTop = porukeEl.scrollHeight;
     } catch (err) { console.warn("Room update failed:", err); }
     finally { pollBusy = false; }
