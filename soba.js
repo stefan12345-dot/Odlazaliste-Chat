@@ -604,7 +604,7 @@
     }
     range.deleteContents();
     range.insertNode(img);
-    const spacer = document.createTextNode("\\u00a0");
+    const spacer = document.createTextNode("\u00a0");
     img.after(spacer);
     range = document.createRange();
     range.setStartAfter(spacer);
