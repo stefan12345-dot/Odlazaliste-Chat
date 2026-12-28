@@ -136,8 +136,7 @@
         if (!link) continue;
         const badge = document.createElement("span");
         badge.className = "nav-obavestenja-broj";
-        badge.hidden = true;
-        badge.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;margin-left:5px;border-radius:10px;background:#d71920;color:#fff;font: bold 11px Arial,sans-serif;line-height:17px;vertical-align:middle;box-sizing:border-box;";
+        badge.style.cssText = "display:none;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;margin-left:5px;border-radius:10px;background:#d71920;color:#fff;font:bold 11px Arial,sans-serif;line-height:17px;vertical-align:middle;box-sizing:border-box;";
         badge.setAttribute("aria-label", "Broj novih obaveštenja");
         link.appendChild(badge);
         badges.set(item.key, badge);
@@ -154,7 +153,7 @@
           for (const [key, badge] of badges) {
             const count = Math.max(0, Number(counts[key]) || 0);
             badge.textContent = count > 99 ? "99+" : String(count);
-            badge.hidden = count === 0;
+            badge.style.display = count > 0 ? "inline-flex" : "none";
           }
         } catch {
           // Brojači se ponovo pokušavaju učitati u sledećem ciklusu.
